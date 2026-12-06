@@ -14,25 +14,27 @@ namespace GangMod.Integration
     {
         None,
         FriendOffer,
+        FriendSplitTalk,
         FriendInfo,
         FriendReconsider,
         RightHandMan,
+        RightHandCrewReport,
+        RightHandRivalIntel,
         BaseStash,
         RecruitStreetNpc,
+        RecruitBackground,
         SitDownBoss,
+        SitDownTerms,
         RivalConfrontation,
         QuestContact,
-        BackdoorContact
+        QuestInfo,
+        BackdoorContact,
+        BackdoorInfo
     }
 
     /// <summary>
-    /// Full roleplay NPC director:
-    ///  - Childhood Friend SMS + hangout dialogue (with info & decline options)
-    ///  - Physical Gang Base / Stash Ledger interaction
-    ///  - Street NPC recruitment into named CrewMemberState roles
-    ///  - Physical Sit-Down diplomacy meetings with Rival Bosses
-    ///  - Rival territory street-tax confrontations
-    ///  - In-person Backdoor Deal & Side Quest contacts
+    /// Full roleplay NPC director with branching multi-turn IRL-style dialogue
+    /// and multiple player response choices for every encounter.
     /// </summary>
     public static class WorldNpcDirector
     {
@@ -49,6 +51,7 @@ namespace GangMod.Integration
         private static NpcInteractionKind _activeContactKind;
 
         private static NPC _recruitCandidateNpc;
+        private static string _recruitCandidateName;
         private static string _sitDownRivalId;
         private static string _sitDownRivalName;
         private static NPC _sitDownBossNpc;
@@ -60,6 +63,16 @@ namespace GangMod.Integration
         private static readonly List<(NPC npc, string roleLabel)> _crewNpcs = new List<(NPC, string)>();
         private static float _nextCrewRefreshTime;
         private static bool _basePropsRestored;
+
+        private static readonly System.Random _rng = new System.Random();
+
+        private static readonly string[] StreetBackstories =
+        {
+            "\"Used to run drops in Westville till my old connect got locked up. I know every alley in town.\"",
+            "\"Been watching corners since last summer. Nobody messes with me, and I don't skim off the top.\"",
+            "\"I owe some people money, so steady $25 a day sounds real good right now. Just point me where to stand.\"",
+            "\"I'm tired of working for scraps. Put me on your payroll and I'll handle whoever steps out of line.\""
+        };
 
         // Dialogue UI state
         public static bool DialogueOpen { get; private set; }
@@ -96,14 +109,12 @@ namespace GangMod.Integration
                 Vector3 pPos = Player.Local.transform.position;
                 GangState player = GangManager.GetPlayerGang();
 
-                // Restore custom base interior props once after save load
                 if (player != null && player.HasCustomBase && !_basePropsRestored)
                 {
                     _basePropsRestored = true;
                     GameBridge.SpawnBaseInteriorProps(new Vector3(player.BasePosX, player.BasePosY, player.BasePosZ));
                 }
 
-                // 1. Childhood Friend SMS & hangout spawn when cash >= threshold (unless declined)
                 if (!GangManager.IsUnlocked() &&
                     !GangManager.Data.FriendOfferDeclined &&
                     !_friendTextSent &&
@@ -117,21 +128,18 @@ namespace GangMod.Integration
                         "+ now. Come meet me nearby — I've got a real play for us.");
                 }
 
-                // 2. Refresh crew NPCs periodically
                 if (player != null && Time.realtimeSinceStartup >= _nextCrewRefreshTime)
                 {
                     _nextCrewRefreshTime = Time.realtimeSinceStartup + 20f;
                     RefreshCrewNpcs(pPos);
                 }
 
-                // 3. Occasional rival street confrontation when player has spots & un-truced rivals
                 if (player != null && !DialogueOpen && Time.realtimeSinceStartup >= _nextConfrontationTime)
                 {
                     _nextConfrontationTime = Time.realtimeSinceStartup + 180f;
                     TryTriggerRivalConfrontation(pPos);
                 }
 
-                // 4. Proximity [E] prompt
                 UpdateProximityPrompt(pPos);
 
                 if (!DialogueOpen && _nearbyKind != NpcInteractionKind.None && Input.GetKeyDown(KeyCode.E))
@@ -139,10 +147,7 @@ namespace GangMod.Integration
                     OpenInteraction(_nearbyKind);
                 }
             }
-            catch
-            {
-                // Keep game loop safe during scene transitions
-            }
+            catch { }
         }
 
         private static void SetupFriendAtHangout(Vector3 playerPos)
@@ -170,7 +175,6 @@ namespace GangMod.Integration
 
             GangState player = GangManager.GetPlayerGang();
 
-            // Base Stash & Ledger interaction
             if (player != null && player.HasCustomBase)
             {
                 Vector3 basePos = new Vector3(player.BasePosX, player.BasePosY, player.BasePosZ);
@@ -182,7 +186,6 @@ namespace GangMod.Integration
                 }
             }
 
-            // Sit-down Boss
             if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
             {
                 if (Vector3.Distance(pPos, _sitDownBossNpc.transform.position) <= 3.5f)
@@ -193,7 +196,6 @@ namespace GangMod.Integration
                 }
             }
 
-            // Quest / Backdoor Contact
             if (_activeContactNpc != null && _activeContactKind != NpcInteractionKind.None)
             {
                 if (Vector3.Distance(pPos, _activeContactNpc.transform.position) <= 3.5f)
@@ -205,7 +207,6 @@ namespace GangMod.Integration
                 }
             }
 
-            // Childhood Friend / Right-Hand Man
             if (_friendNpc != null && Vector3.Distance(pPos, _friendNpc.transform.position) <= 3.5f)
             {
                 if (!GangManager.IsUnlocked())
@@ -219,21 +220,20 @@ namespace GangMod.Integration
                 else
                 {
                     _nearbyKind = NpcInteractionKind.RightHandMan;
-                    NearbyPromptText = "[E] Talk to " + _friendName + " (Gang Board)";
+                    NearbyPromptText = "[E] Talk to " + _friendName;
                     return;
                 }
             }
 
-            // Street NPC Recruitment
             if (player != null && player.Members < GangManager.Config.MembersCap)
             {
                 NPC candidate = FindNearestRecruitableNpc(pPos, 3.0f);
                 if (candidate != null)
                 {
                     _recruitCandidateNpc = candidate;
+                    _recruitCandidateName = string.IsNullOrEmpty(candidate.FirstName) ? "Street Hustler" : candidate.FirstName;
                     _nearbyKind = NpcInteractionKind.RecruitStreetNpc;
-                    string cName = string.IsNullOrEmpty(candidate.FirstName) ? "Street Hustler" : candidate.FirstName;
-                    NearbyPromptText = "[E] Recruit " + cName + " ($100)";
+                    NearbyPromptText = "[E] Talk to " + _recruitCandidateName + " (Recruit)";
                 }
             }
         }
@@ -246,23 +246,24 @@ namespace GangMod.Integration
                 case NpcInteractionKind.FriendOffer:
                     DialogueSpeaker = _friendName;
                     DialogueText =
-                        "\"Look around—everyone out here is hustling solo while the big crews tax every block. " +
-                        "With your cash and my street connections, we can put our own name on this city.\n\n" +
-                        "What do you say—wanna start a real gang together?\"";
+                        "\"Took you long enough. Look around—everybody out here is hustling solo while the cartel and street crews tax every block. " +
+                        "With your cash and my street connections, we can put our own name on this city and actually hold turf.\n\n" +
+                        "What are you thinking?\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.FriendReconsider:
                     DialogueSpeaker = _friendName;
                     DialogueText =
-                        "\"Back again? Offer's still on the table if you're ready to run the streets together.\"";
+                        "\"Back again? I'm still down if you're ready to stop running solo and build a real crew.\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.RightHandMan:
-                    if (_friendNpc != null)
-                        _friendNpc.ShowWorldSpaceDialogue("Let's look over the Gang Board.", 4f);
-                    OnOpenGangBoardRequested?.Invoke();
+                    DialogueSpeaker = _friendName + " (Right-Hand Man)";
+                    DialogueText =
+                        "\"What's the move, boss? Streets are moving fast today.\"";
+                    DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.BaseStash:
@@ -270,33 +271,28 @@ namespace GangMod.Integration
                     break;
 
                 case NpcInteractionKind.RecruitStreetNpc:
-                    if (_recruitCandidateNpc != null)
-                    {
-                        string cName = string.IsNullOrEmpty(_recruitCandidateNpc.FirstName) ? "Hustler" : _recruitCandidateNpc.FirstName;
-                        DialogueSpeaker = cName;
-                        DialogueText =
-                            "\"I've heard your name around town. If the pay's steady ($25/day) and you got $100 up front, " +
-                            "I'm down to run with your crew. What role do you need me on?\"";
-                        DialogueOpen = true;
-                    }
+                    DialogueSpeaker = _recruitCandidateName;
+                    DialogueText =
+                        "\"Yeah? I've been hearing your name around town lately. What's on your mind?\"";
+                    DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.SitDownBoss:
                     DialogueSpeaker = _sitDownRivalName + " Boss";
                     DialogueText =
-                        "\"You asked for a sit-down, so talk. Keep it respectful—what are we agreeing on?\"";
+                        "\"You called for a sit-down, so talk. Keep it respectful—we're both here to see if we can make money without bodies dropping.\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.QuestContact:
                     DialogueSpeaker = _activeContactName;
-                    DialogueText = "\"Right on time. Here's your cut for handling business.\"";
+                    DialogueText = "\"Good, you showed up. You got the drop handled?\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.BackdoorContact:
                     DialogueSpeaker = _activeContactName;
-                    DialogueText = "\"Keep your voice down. Ready to move this $" + _activeContactValue.ToString("0") + " backdoor shipment?\"";
+                    DialogueText = "\"Keep your voice down and watch the corner. You ready to move this $" + _activeContactValue.ToString("0") + " backdoor shipment?\"";
                     DialogueOpen = true;
                     break;
             }
@@ -309,7 +305,6 @@ namespace GangMod.Integration
                 if (Player.Local == null) return;
                 Vector3 pPos = Player.Local.transform.position;
 
-                // Top-center objective / meet tracker
                 if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
                 {
                     float dist = Vector3.Distance(pPos, _sitDownBossNpc.transform.position);
@@ -329,7 +324,6 @@ namespace GangMod.Integration
                         "Meet " + _friendName + " at the hangout (" + dist.ToString("0") + "m away)");
                 }
 
-                // Bottom-center [E] prompt
                 if (!DialogueOpen && !string.IsNullOrEmpty(NearbyPromptText))
                 {
                     GUI.Box(new Rect(Screen.width / 2f - 175f, Screen.height - 110f, 350f, 34f), NearbyPromptText);
@@ -342,148 +336,281 @@ namespace GangMod.Integration
 
         private static void DrawDialogueBox()
         {
-            Rect box = new Rect(Screen.width / 2f - 280f, Screen.height - 255f, 560f, 210f);
+            Rect box = new Rect(Screen.width / 2f - 300f, Screen.height - 295f, 600f, 255f);
             GUI.Box(box, GUIContent.none);
-            GUILayout.BeginArea(new Rect(box.x + 16f, box.y + 12f, box.width - 32f, box.height - 24f));
+            GUILayout.BeginArea(new Rect(box.x + 18f, box.y + 14f, box.width - 36f, box.height - 28f));
             GUILayout.Label("<b>" + DialogueSpeaker + "</b>", new GUIStyle(GUI.skin.label) { richText = true });
             GUILayout.Space(6);
             GUILayout.Label(DialogueText);
             GUILayout.FlexibleSpace();
 
-            if (CurrentDialogueKind == NpcInteractionKind.FriendOffer || CurrentDialogueKind == NpcInteractionKind.FriendReconsider)
+            switch (CurrentDialogueKind)
             {
-                if (GUILayout.Button("1. I'm in — let's build our crew"))
-                {
-                    DialogueOpen = false;
-                    GangManager.Data.FriendOfferDeclined = false;
-                    FriendUnlockPatch.OnAccept();
-                    if (_friendNpc != null)
-                        _friendNpc.ShowWorldSpaceDialogue("Bet! Pick our gang name and colors!", 6f);
-                    VoicePlayer.PlayCue("friend_accept");
-                    OnOpenGangBoardRequested?.Invoke();
-                }
-                if (GUILayout.Button("2. Tell me how running a gang works first"))
-                {
-                    CurrentDialogueKind = NpcInteractionKind.FriendInfo;
-                    DialogueText =
-                        "\"We claim spots across town for daily cash, recruit street hustlers as Dealers, Enforcers, or Lookouts, " +
-                        "set up a Base anywhere we want, and deal with rival crews—either through sit-downs or turf wars.\n" +
-                        "Just make sure we make payroll each day, or the crew won't stay loyal.\"";
-                }
-                if (GUILayout.Button("3. No thanks — I'm staying solo (Decline)"))
-                {
-                    DialogueOpen = false;
-                    GangManager.Data.FriendOfferDeclined = true;
-                    if (_friendNpc != null)
-                        _friendNpc.ShowWorldSpaceDialogue("Alright, I hear you. Hit me up if you change your mind.", 6f);
-                    GangNotifications.Push("Offer Declined", "You turned down " + _friendName + ". Talk to them anytime if you change your mind.", NotificationKind.Info);
-                }
-            }
-            else if (CurrentDialogueKind == NpcInteractionKind.FriendInfo)
-            {
-                if (GUILayout.Button("1. Sounds good — let's start the gang!"))
-                {
-                    DialogueOpen = false;
-                    GangManager.Data.FriendOfferDeclined = false;
-                    FriendUnlockPatch.OnAccept();
-                    OnOpenGangBoardRequested?.Invoke();
-                }
-                if (GUILayout.Button("2. Maybe later (Decline)"))
-                {
-                    DialogueOpen = false;
-                    GangManager.Data.FriendOfferDeclined = true;
-                }
-            }
-            else if (CurrentDialogueKind == NpcInteractionKind.RecruitStreetNpc)
-            {
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Dealer ($100)")) RecruitCandidate("Dealer");
-                if (GUILayout.Button("Enforcer ($100)")) RecruitCandidate("Enforcer");
-                if (GUILayout.Button("Lookout ($100)")) RecruitCandidate("Lookout");
-                if (GUILayout.Button("Cancel")) DialogueOpen = false;
-                GUILayout.EndHorizontal();
-            }
-            else if (CurrentDialogueKind == NpcInteractionKind.SitDownBoss)
-            {
-                var player = GangManager.GetPlayerGang();
-                var rival = GangManager.GetGang(_sitDownRivalId);
-                if (GUILayout.Button("1. Propose Truce (Ceasefire)"))
-                {
-                    DialogueOpen = false;
-                    if (player != null && rival != null)
+                case NpcInteractionKind.FriendOffer:
+                case NpcInteractionKind.FriendReconsider:
+                    if (GUILayout.Button("1. \"I'm down. Let's put our name on this city.\""))
+                        AcceptFriendOffer();
+                    if (GUILayout.Button("2. \"Who's calling shots and what's the split?\""))
                     {
-                        DiplomacySystem.ProposeTruce(player, rival, GangManager.Data);
-                        _sitDownBossNpc?.ShowWorldSpaceDialogue("Deal. Keep your people off our corners.", 6f);
-                        GangNotifications.Push("Truce Agreed", "Sit-down succeeded with " + rival.Name + ".", NotificationKind.Good);
+                        CurrentDialogueKind = NpcInteractionKind.FriendSplitTalk;
+                        DialogueText =
+                            "\"You're the boss—you pick the name, the colors, and where we set up base. " +
+                            "I'll be your right-hand man and help line up contacts, corners, and street hustlers.\"";
                     }
-                    _sitDownBossNpc = null;
-                    _sitDownRivalId = null;
-                }
-                if (GUILayout.Button("2. Form Alliance"))
-                {
-                    DialogueOpen = false;
-                    if (player != null && rival != null)
+                    if (GUILayout.Button("3. \"Break down how turf, payroll, and heat work.\""))
                     {
-                        DiplomacySystem.FormAlliance(player, rival, GangManager.Data);
-                        _sitDownBossNpc?.ShowWorldSpaceDialogue("We're allied now. Watch our backs.", 6f);
-                        GangNotifications.Push("Alliance Formed", "Allied with " + rival.Name + " after sit-down.", NotificationKind.Good);
+                        CurrentDialogueKind = NpcInteractionKind.FriendInfo;
+                        DialogueText =
+                            "\"We claim spots for daily cash, recruit street NPCs as Dealers, Enforcers, or Lookouts, " +
+                            "and set up a Base anywhere we want. Just pay your crew ($25/day each) or they'll flip—and watch your Police Heat.\"";
                     }
-                    _sitDownBossNpc = null;
-                    _sitDownRivalId = null;
-                }
-                if (GUILayout.Button("3. Walk Away"))
-                {
-                    DialogueOpen = false;
-                    _sitDownBossNpc = null;
-                    _sitDownRivalId = null;
-                }
-            }
-            else if (CurrentDialogueKind == NpcInteractionKind.RivalConfrontation)
-            {
-                if (GUILayout.Button("1. Pay $50 Street Tax"))
-                {
-                    DialogueOpen = false;
-                    var player = GangManager.GetPlayerGang();
-                    if (GameBridge.TryChangePlayerCash(-50f) || (player != null && player.Cash >= 50f))
+                    if (GUILayout.Button("4. \"Nah, I'm staying solo for now.\" (Decline)"))
+                        DeclineFriendOffer();
+                    break;
+
+                case NpcInteractionKind.FriendSplitTalk:
+                case NpcInteractionKind.FriendInfo:
+                    if (GUILayout.Button("1. \"Alright, I'm in. Let's start the gang.\""))
+                        AcceptFriendOffer();
+                    if (GUILayout.Button("2. \"Give me more time. Maybe later.\" (Decline)"))
+                        DeclineFriendOffer();
+                    break;
+
+                case NpcInteractionKind.RightHandMan:
+                    if (GUILayout.Button("1. \"Pull up the Gang Board — let's check operations.\""))
                     {
-                        if (GameBridge.GetPlayerCash() < 50f && player != null) player.Cash -= 50f;
-                        GangNotifications.Push("Paid Street Tax", "Paid $50 to " + _confrontRivalName + " to avoid a shootout.", NotificationKind.Warn);
+                        DialogueOpen = false;
+                        _friendNpc?.ShowWorldSpaceDialogue("Right here, boss.", 4f);
+                        OnOpenGangBoardRequested?.Invoke();
                     }
-                    else
+                    if (GUILayout.Button("2. \"How's our crew, payroll, and heat looking?\""))
                     {
-                        SpawnHostileEncounter(2);
+                        var p = GangManager.GetPlayerGang();
+                        CurrentDialogueKind = NpcInteractionKind.RightHandCrewReport;
+                        DialogueText = p == null
+                            ? "\"We haven't locked in a gang name yet, boss.\""
+                            : "\"We're sitting at " + p.Members + " members (" + p.Dealers + " dealers, " + p.Enforcers +
+                              " enforcers, " + p.Lookouts + " lookouts). Daily payroll is $" + ((p.Members - 1) * 25) +
+                              " and Police Heat is at " + p.Heat.ToString("0") + "/100.\"";
                     }
-                }
-                if (GUILayout.Button("2. Refuse & Fight!"))
-                {
-                    DialogueOpen = false;
-                    SpawnHostileEncounter(3);
-                }
-            }
-            else if (CurrentDialogueKind == NpcInteractionKind.QuestContact)
-            {
-                if (GUILayout.Button("1. Collect Payout & Finish Job"))
-                {
-                    DialogueOpen = false;
-                    CompleteActiveQuestContact();
-                }
-            }
-            else if (CurrentDialogueKind == NpcInteractionKind.BackdoorContact)
-            {
-                if (GUILayout.Button("1. Make the Deal"))
-                {
-                    DialogueOpen = false;
-                    ExecuteActiveBackdoorContact();
-                }
-                if (GUILayout.Button("2. Call it off"))
-                {
-                    DialogueOpen = false;
-                    _activeContactKind = NpcInteractionKind.None;
-                    _activeContactNpc = null;
-                }
+                    if (GUILayout.Button("3. \"What's the word on rival crews?\""))
+                    {
+                        CurrentDialogueKind = NpcInteractionKind.RightHandRivalIntel;
+                        var lines = new List<string>();
+                        foreach (var g in GangManager.AllGangs())
+                            if (!g.IsPlayerGang) lines.Add(g.Name + " (" + g.SpotIds.Count + " spots, " + g.Members + " members)");
+                        DialogueText = lines.Count == 0
+                            ? "\"Streets are quiet right now.\""
+                            : "\"Word on the street: " + string.Join("; ", lines) + ".\"";
+                    }
+                    if (GUILayout.Button("4. \"Stay sharp. Catch you later.\""))
+                        DialogueOpen = false;
+                    break;
+
+                case NpcInteractionKind.RightHandCrewReport:
+                case NpcInteractionKind.RightHandRivalIntel:
+                    if (GUILayout.Button("1. \"Open the Gang Board.\""))
+                    {
+                        DialogueOpen = false;
+                        OnOpenGangBoardRequested?.Invoke();
+                    }
+                    if (GUILayout.Button("2. \"Got it. Keep watching the block.\""))
+                        DialogueOpen = false;
+                    break;
+
+                case NpcInteractionKind.RecruitStreetNpc:
+                    if (GUILayout.Button("1. \"Ask about their street background first.\""))
+                    {
+                        CurrentDialogueKind = NpcInteractionKind.RecruitBackground;
+                        DialogueText = StreetBackstories[_rng.Next(StreetBackstories.Length)] +
+                                       "\n\n\"So what role you got for me? ($100 signing cut, $25/day)\"";
+                    }
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("2. Hire Dealer ($100)")) RecruitCandidate("Dealer");
+                    if (GUILayout.Button("3. Hire Enforcer ($100)")) RecruitCandidate("Enforcer");
+                    if (GUILayout.Button("4. Hire Lookout ($100)")) RecruitCandidate("Lookout");
+                    GUILayout.EndHorizontal();
+                    if (GUILayout.Button("5. \"Not hiring right now.\""))
+                        DialogueOpen = false;
+                    break;
+
+                case NpcInteractionKind.RecruitBackground:
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("1. Hire Dealer ($100)")) RecruitCandidate("Dealer");
+                    if (GUILayout.Button("2. Hire Enforcer ($100)")) RecruitCandidate("Enforcer");
+                    if (GUILayout.Button("3. Hire Lookout ($100)")) RecruitCandidate("Lookout");
+                    if (GUILayout.Button("4. Pass")) DialogueOpen = false;
+                    GUILayout.EndHorizontal();
+                    break;
+
+                case NpcInteractionKind.SitDownBoss:
+                    if (GUILayout.Button("1. [Respectful] \"Let's split territory and stop bleeding cash. (Truce)\""))
+                        ResolveSitDown(true, false);
+                    if (GUILayout.Button("2. [Power Move] \"Together we own this whole city. (Form Alliance)\""))
+                        ResolveSitDown(false, true);
+                    if (GUILayout.Button("3. [Press Them] \"Actually, stay off our corners or it's war.\""))
+                    {
+                        DialogueOpen = false;
+                        _sitDownBossNpc?.ShowWorldSpaceDialogue("Wrong answer. Light 'em up!", 5f);
+                        SpawnHostileEncounter(3);
+                        _sitDownBossNpc = null;
+                        _sitDownRivalId = null;
+                    }
+                    if (GUILayout.Button("4. \"Forget it. We're done talking.\""))
+                    {
+                        DialogueOpen = false;
+                        _sitDownBossNpc = null;
+                        _sitDownRivalId = null;
+                    }
+                    break;
+
+                case NpcInteractionKind.RivalConfrontation:
+                    if (GUILayout.Button("1. [Smooth Talk] \"Relax, we're just passing through. Nobody needs heat.\""))
+                    {
+                        DialogueOpen = false;
+                        if (_rng.NextDouble() < 0.55)
+                        {
+                            GangNotifications.Push("Talked It Out", "You smoothed things over with " + _confrontRivalName + ".", NotificationKind.Good);
+                        }
+                        else
+                        {
+                            GangNotifications.Push("They Didn't Buy It!", _confrontRivalName + " isn't backing down!", NotificationKind.Bad);
+                            SpawnHostileEncounter(2);
+                        }
+                    }
+                    if (GUILayout.Button("2. [Intimidate] \"Check who you're pressing before you regret it.\""))
+                    {
+                        DialogueOpen = false;
+                        var p = GangManager.GetPlayerGang();
+                        float chance = p != null ? Math.Min(0.85f, 0.25f + p.Enforcers * 0.15f) : 0.25f;
+                        if (_rng.NextDouble() < chance)
+                            GangNotifications.Push("Backed Down!", _confrontRivalName + " backed off after seeing your crew.", NotificationKind.Good);
+                        else
+                            SpawnHostileEncounter(3);
+                    }
+                    if (GUILayout.Button("3. [Pay Up] \"Here's $50. Keep the block quiet.\""))
+                    {
+                        DialogueOpen = false;
+                        var p = GangManager.GetPlayerGang();
+                        if (GameBridge.TryChangePlayerCash(-50f) || (p != null && p.Cash >= 50f))
+                        {
+                            if (GameBridge.GetPlayerCash() < 50f && p != null) p.Cash -= 50f;
+                            GangNotifications.Push("Paid Street Tax", "Paid $50 to " + _confrontRivalName + ".", NotificationKind.Warn);
+                        }
+                        else
+                        {
+                            SpawnHostileEncounter(2);
+                        }
+                    }
+                    if (GUILayout.Button("4. [Draw] \"You ain't getting a dime. Let's go!\""))
+                    {
+                        DialogueOpen = false;
+                        SpawnHostileEncounter(3);
+                    }
+                    break;
+
+                case NpcInteractionKind.QuestContact:
+                    if (GUILayout.Button("1. \"Everything's handled. Pay me my cut.\""))
+                    {
+                        DialogueOpen = false;
+                        CompleteActiveQuestContact();
+                    }
+                    if (GUILayout.Button("2. \"Any heat watching this drop?\""))
+                    {
+                        CurrentDialogueKind = NpcInteractionKind.QuestInfo;
+                        DialogueText = "\"All clear on this block for now—take your cash and move before patrol rolls through.\"";
+                    }
+                    break;
+
+                case NpcInteractionKind.QuestInfo:
+                    if (GUILayout.Button("1. \"Good. Hand over the payout.\""))
+                    {
+                        DialogueOpen = false;
+                        CompleteActiveQuestContact();
+                    }
+                    break;
+
+                case NpcInteractionKind.BackdoorContact:
+                    if (GUILayout.Button("1. \"Let's do it. Move the shipment.\""))
+                    {
+                        DialogueOpen = false;
+                        ExecuteActiveBackdoorContact();
+                    }
+                    if (GUILayout.Button("2. \"Hold up—is this block hot right now?\""))
+                    {
+                        CurrentDialogueKind = NpcInteractionKind.BackdoorInfo;
+                        var p = GangManager.GetPlayerGang();
+                        float heat = p != null ? p.Heat : 0f;
+                        DialogueText = heat >= 50f
+                            ? "\"Honestly? Streets are hot (" + heat.ToString("0") + " Heat). High chance somebody talks.\""
+                            : "\"Quiet so far, but backdoor deals always carry risk. Your call.\"";
+                    }
+                    if (GUILayout.Button("3. \"Too risky. Call it off.\""))
+                    {
+                        DialogueOpen = false;
+                        _activeContactKind = NpcInteractionKind.None;
+                        _activeContactNpc = null;
+                    }
+                    break;
+
+                case NpcInteractionKind.BackdoorInfo:
+                    if (GUILayout.Button("1. \"Do the deal anyway.\""))
+                    {
+                        DialogueOpen = false;
+                        ExecuteActiveBackdoorContact();
+                    }
+                    if (GUILayout.Button("2. \"Forget it—walk away.\""))
+                    {
+                        DialogueOpen = false;
+                        _activeContactKind = NpcInteractionKind.None;
+                        _activeContactNpc = null;
+                    }
+                    break;
             }
 
             GUILayout.EndArea();
+        }
+
+        private static void AcceptFriendOffer()
+        {
+            DialogueOpen = false;
+            GangManager.Data.FriendOfferDeclined = false;
+            FriendUnlockPatch.OnAccept();
+            _friendNpc?.ShowWorldSpaceDialogue("Bet! Pick our gang name and colors!", 6f);
+            VoicePlayer.PlayCue("friend_accept");
+            OnOpenGangBoardRequested?.Invoke();
+        }
+
+        private static void DeclineFriendOffer()
+        {
+            DialogueOpen = false;
+            GangManager.Data.FriendOfferDeclined = true;
+            _friendNpc?.ShowWorldSpaceDialogue("Alright, I hear you. Hit me up if you change your mind.", 6f);
+            GangNotifications.Push("Offer Declined", "You turned down " + _friendName + ". Talk to them anytime if you change your mind.", NotificationKind.Info);
+        }
+
+        private static void ResolveSitDown(bool truce, bool alliance)
+        {
+            DialogueOpen = false;
+            var player = GangManager.GetPlayerGang();
+            var rival = GangManager.GetGang(_sitDownRivalId);
+            if (player != null && rival != null)
+            {
+                if (truce)
+                {
+                    DiplomacySystem.ProposeTruce(player, rival, GangManager.Data);
+                    _sitDownBossNpc?.ShowWorldSpaceDialogue("Deal. Keep your people off our corners.", 6f);
+                    GangNotifications.Push("Truce Agreed", "Sit-down succeeded with " + rival.Name + ".", NotificationKind.Good);
+                }
+                else if (alliance)
+                {
+                    DiplomacySystem.FormAlliance(player, rival, GangManager.Data);
+                    _sitDownBossNpc?.ShowWorldSpaceDialogue("We're allied now. Watch our backs.", 6f);
+                    GangNotifications.Push("Alliance Formed", "Allied with " + rival.Name + " after sit-down.", NotificationKind.Good);
+                }
+            }
+            _sitDownBossNpc = null;
+            _sitDownRivalId = null;
         }
 
         private static void RecruitCandidate(string role)
@@ -502,7 +629,7 @@ namespace GangMod.Integration
                 player.Cash -= 100f;
             }
 
-            string cName = string.IsNullOrEmpty(_recruitCandidateNpc.FirstName) ? "Crewmate" : _recruitCandidateNpc.FirstName;
+            string cName = string.IsNullOrEmpty(_recruitCandidateName) ? "Crewmate" : _recruitCandidateName;
             player.Members++;
             if (role == "Dealer") player.Dealers++;
             else if (role == "Enforcer") player.Enforcers++;
@@ -650,8 +777,7 @@ namespace GangMod.Integration
             var rival = GangManager.GetGang(_activeContactRivalId);
             if (player != null)
             {
-                var rng = new System.Random();
-                var deal = BackdoorSystem.AttemptDeal(player, rival, _activeContactValue, GangManager.Config, rng);
+                var deal = BackdoorSystem.AttemptDeal(player, rival, _activeContactValue, GangManager.Config, _rng);
                 if (deal.Success)
                 {
                     GameBridge.TryChangePlayerCash(_activeContactValue);
@@ -659,7 +785,7 @@ namespace GangMod.Integration
                 }
                 else
                 {
-                    var exp = BackdoorSystem.ApplyExposure(player, rival, deal.ExposedBy, GangManager.Data, rng);
+                    var exp = BackdoorSystem.ApplyExposure(player, rival, deal.ExposedBy, GangManager.Data, _rng);
                     SpawnHostileEncounter(2);
                     GangNotifications.Push("Deal Exposed!", "Exposed by " + exp.ExposedBy + "! Watch out!", NotificationKind.Bad);
                 }
