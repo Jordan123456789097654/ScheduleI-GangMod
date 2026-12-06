@@ -86,13 +86,27 @@ namespace GangMod.UI
             {
                 SafeRunner.Run("GangBoardWindow.PhoneButton", () =>
                 {
+                    float x = Screen.width / 2f + 185f;
+                    float y = Screen.height / 2f - 60f;
                     Color prev = GUI.backgroundColor;
-                    GUI.backgroundColor = new Color(0.14f, 0.45f, 0.22f, 0.96f);
-                    string label = GangManager.IsUnlocked() ? "Gang App (Open)" : "Gang App (Locked)";
-                    if (GUI.Button(new Rect(Screen.width - 220f, Screen.height - 70f, 200f, 44f), label))
+
+                    GUI.backgroundColor = new Color(0.14f, 0.48f, 0.24f, 0.96f);
+                    string label = GangManager.IsUnlocked() ? "Gang Board App" : "Gang App (Locked)";
+                    if (GUI.Button(new Rect(x, y, 175f, 44f), label))
                     {
                         Open();
                     }
+
+                    if (GangManager.GetPlayerGang() != null)
+                    {
+                        GUI.backgroundColor = new Color(0.12f, 0.28f, 0.48f, 0.96f);
+                        if (GUI.Button(new Rect(x, y + 54f, 175f, 44f), "DarkChirp App"))
+                        {
+                            _tabIndex = 1;
+                            Open();
+                        }
+                    }
+
                     GUI.backgroundColor = prev;
                 });
             }
