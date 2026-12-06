@@ -26,38 +26,46 @@ namespace GangMod.Integration
         [HarmonyPostfix]
         public static void Postfix(HomeScreen __instance)
         {
-            SafeRunner.Run("PhoneAppInjector.Postfix", () =>
+            TryEnsureInjected(__instance);
+        }
+
+        public static void TryEnsureInjected(HomeScreen home = null)
+        {
+            if (Injected) return;
+            SafeRunner.Run("PhoneAppInjector.TryEnsureInjected", () =>
             {
-                if (__instance == null || __instance.appIconContainer == null) return;
-                if (__instance.appIcons == null || __instance.appIcons.Count == 0) return;
-                if (__instance.appIconContainer.Find("GangModApp_GangBoard") != null)
+                if (home == null) home = HomeScreen.Instance;
+                if (home == null || home.appIconContainer == null) return;
+                if (home.appIcons == null || home.appIcons.Count == 0) return;
+                if (home.appIconContainer.Find("GangModApp_GangBoard") != null)
                 {
                     Injected = true;
                     return;
                 }
 
-                Button templateBtn = __instance.appIcons[0];
+                Button templateBtn = home.appIcons[0];
                 if (templateBtn == null) return;
 
-                InjectApp(__instance, templateBtn, "Gang Board", new Color(0.16f, 0.58f, 0.28f), () =>
+                InjectApp(home, templateBtn, "Gang Board", new Color(0.16f, 0.58f, 0.28f), () =>
                 {
                     OnOpenGangBoard?.Invoke();
                 });
 
-                InjectApp(__instance, templateBtn, "DarkChirp", new Color(0.14f, 0.38f, 0.65f), () =>
+                InjectApp(home, templateBtn, "DarkChirp", new Color(0.14f, 0.38f, 0.65f), () =>
                 {
                     OnOpenDarkChirp?.Invoke();
                 });
 
                 if (OnOpenAddonsHub != null)
                 {
-                    InjectApp(__instance, templateBtn, "Mod Hub", new Color(0.55f, 0.24f, 0.62f), () =>
+                    InjectApp(home, templateBtn, "Mod Hub", new Color(0.55f, 0.24f, 0.62f), () =>
                     {
                         OnOpenAddonsHub?.Invoke();
                     });
                 }
 
                 Injected = true;
+                MelonLoader.MelonLogger.Msg("[PhoneAppInjector] Injected Gang Board, DarkChirp, and Mod Hub onto Phone HomeScreen.");
             });
         }
 

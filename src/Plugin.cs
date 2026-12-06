@@ -120,6 +120,8 @@ namespace GangMod
 
                 if (!isLoaded) return;
 
+                PhoneAppInjector.TryEnsureInjected();
+
                 // Drive in-world NPCs (Friend at hangout, Crew, Rivals, Contacts)
                 float cashNow = MoneyManager.Instance != null ? MoneyManager.Instance.cashBalance : 0f;
                 WorldNpcDirector.Tick(cashNow);
