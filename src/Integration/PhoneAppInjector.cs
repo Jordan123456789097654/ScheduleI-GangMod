@@ -19,6 +19,7 @@ namespace GangMod.Integration
         public static bool Injected { get; private set; }
         public static Action OnOpenGangBoard;
         public static Action OnOpenDarkChirp;
+        public static Action OnOpenAddonsHub;
 
         public static void Reset() => Injected = false;
 
@@ -47,6 +48,14 @@ namespace GangMod.Integration
                 {
                     OnOpenDarkChirp?.Invoke();
                 });
+
+                if (OnOpenAddonsHub != null)
+                {
+                    InjectApp(__instance, templateBtn, "Mod Hub", new Color(0.55f, 0.24f, 0.62f), () =>
+                    {
+                        OnOpenAddonsHub?.Invoke();
+                    });
+                }
 
                 Injected = true;
             });

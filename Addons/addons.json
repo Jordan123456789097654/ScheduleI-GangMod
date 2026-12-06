@@ -1,74 +1,10 @@
 [
   {
-    "name": "Schedule I Mod Menu (GTA5-Style)",
-    "file": "ScheduleIModMenu.dll",
-    "category": "Full Game Menu",
+    "name": "GangMod Addons Hub (All-in-One)",
+    "file": "GangModAddonsHub.dll",
+    "category": "All-in-One Hub",
     "version": "1.0.0",
     "author": "Jordan",
-    "description": "Press F5 or Insert for a full GTA5-style mod menu: God Mode, Super Speed, Teleport, Cash/Bank, Freeze/Skip Time, Never Wanted, and Gang shortcuts."
-  },
-  {
-    "name": "Vehicle Spawner & Boost",
-    "file": "VehicleMenuAddon.dll",
-    "category": "Vehicles",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Press F6 to spawn any Schedule I vehicle near the player, flip overturned vehicles, and toggle 2x vehicle speed boost."
-  },
-  {
-    "name": "Instant Grow & Mix",
-    "file": "InstantMixAddon.dll",
-    "category": "Production",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Press F7 to fast-forward all Pots, Drying Racks, and Mixing Stations in one click."
-  },
-  {
-    "name": "Custom Keybinds Config",
-    "file": "KeybindsConfigAddon.dll",
-    "category": "Utility",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Press F11 to rebind F8 (Gang Board), F9 (Territory Map), F5 (Mod Menu), and F10 (Lay Low) via UserData\\gangmod_keys.json."
-  },
-  {
-    "name": "Cartel & Gang War Spawner",
-    "file": "WarEventsAddon.dll",
-    "category": "Combat",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Press F12 to trigger a 3-wave Cartel & Gang War shootout in the world."
-  },
-  {
-    "name": "Rich Gang Events Pack",
-    "file": "GangEventsPack.dll",
-    "category": "Gang Gameplay",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Adds high-payout heist side quests ($500-$1,200) and rival extortion events into daily gang progression."
-  },
-  {
-    "name": "Gang Payday Bonus (+25%)",
-    "file": "GangPaydayBonus.dll",
-    "category": "Gang Gameplay",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Grants a +25% daily turf income bonus with a payday toast notification."
-  },
-  {
-    "name": "Rival Bounty Hunter",
-    "file": "RivalBountyHunter.dll",
-    "category": "Gang Gameplay",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Rewards +$100 cash and -5 Police Heat every time your gang wins a turf war."
-  },
-  {
-    "name": "Fast Heat Cooldown",
-    "file": "FastHeatCooldown.dll",
-    "category": "Gang Gameplay",
-    "version": "1.0.0",
-    "author": "Jordan",
-    "description": "Adds -10 extra Police Heat decay per day and an F10 hotkey to lay low (-15 Heat)."
+    "description": "All 9 addons unified into one hub (F5 / Insert or 'Mod Hub' phone app): Player/God Mode, Money, Time/World, Police/Lay Low, Vehicle Spawner & Boost, Instant Grow/Dry/Mix, 3-Wave Gang Wars, +25% Payday Bonus, Heist Events, Rival Bounties, Fast Heat Cooldown, and Custom Keybinds."
   }
 ]

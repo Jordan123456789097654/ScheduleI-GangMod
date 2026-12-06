@@ -118,6 +118,16 @@ namespace GangMod.UI
                         }
                     }
 
+                    if (PhoneAppInjector.OnOpenAddonsHub != null)
+                    {
+                        float hubY = GangManager.GetPlayerGang() != null ? y + 108f : y + 54f;
+                        GUI.backgroundColor = new Color(0.48f, 0.20f, 0.56f, 0.96f);
+                        if (GUI.Button(new Rect(x, hubY, 175f, 44f), "Mod Hub App"))
+                        {
+                            PhoneAppInjector.OnOpenAddonsHub?.Invoke();
+                        }
+                    }
+
                     GUI.backgroundColor = prev;
                 });
             }
