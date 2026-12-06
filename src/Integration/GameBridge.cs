@@ -57,8 +57,11 @@ namespace GangMod.Integration
         {
             try
             {
-                return Il2CppScheduleOne.UI.Phone.Phone.Instance != null &&
-                       Il2CppScheduleOne.UI.Phone.Phone.Instance.IsOpen;
+                var p = Il2CppScheduleOne.UI.Phone.Phone.Instance;
+                if (p == null) return false;
+                if (p.IsOpen) return true;
+                if (p.phoneModel != null && p.phoneModel.activeInHierarchy) return true;
+                return false;
             }
             catch
             {

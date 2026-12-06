@@ -74,14 +74,18 @@ namespace GangMod.UI
             DrawToasts();
             MapOverlay.DrawLiveOverlay(_showMapOverlay || GameBridge.IsPhoneMapOpen());
 
-            if (!_windowVisible && GangManager.IsUnlocked() && GameBridge.IsPhoneOpen())
+            if (!_windowVisible && GameBridge.IsPhoneOpen())
             {
                 SafeRunner.Run("GangBoardWindow.PhoneButton", () =>
                 {
-                    if (GUI.Button(new Rect(Screen.width - 210f, Screen.height - 64f, 190f, 40f), "Open Gang Board"))
+                    Color prev = GUI.backgroundColor;
+                    GUI.backgroundColor = new Color(0.14f, 0.45f, 0.22f, 0.96f);
+                    string label = GangManager.IsUnlocked() ? "Gang App (Open)" : "Gang App (Locked)";
+                    if (GUI.Button(new Rect(Screen.width - 220f, Screen.height - 70f, 200f, 44f), label))
                     {
                         Open();
                     }
+                    GUI.backgroundColor = prev;
                 });
             }
 

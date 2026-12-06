@@ -81,10 +81,10 @@ namespace GangMod.Integration
 
         private static readonly string[] StreetBackstories =
         {
-            "\"Used to run drops in Westville till my old connect got locked up. I know every alley in town.\"",
-            "\"Been watching corners since last summer. Nobody messes with me, and I don't skim off the top.\"",
-            "\"I owe some people money, so steady $25 a day sounds real good right now. Just point me where to stand.\"",
-            "\"I'm tired of working for scraps. Put me on your payroll and I'll handle whoever steps out of line.\""
+            "\"Used to run drops in Westville till my old plug got locked up. I know every alley in town.\"",
+            "\"Been posted on corners since last summer. Nobody press me and I don't skim off the top.\"",
+            "\"I owe some people bread, so steady $25 a day sounds real good right now. Point me where to stand.\"",
+            "\"Tired of working for scraps. Put me on payroll and I'll handle whoever step out of line.\""
         };
 
         // Dialogue UI state
@@ -347,23 +347,23 @@ namespace GangMod.Integration
                 case NpcInteractionKind.FriendOffer:
                     DialogueSpeaker = _friendName;
                     DialogueText =
-                        "\"Took you long enough. Look around—everybody out here is hustling solo while the cartel and street crews tax every block. " +
-                        "With your cash and my street connections, we can put our own name on this city and actually hold turf.\n\n" +
-                        "What are you thinking?\"";
+                        "\"Took you long enough bro. Everybody out here hustling solo while the cartel and street crews tax every block. " +
+                        "With your bread and my street ties, we can put our own name on this city and lock down real turf.\n\n" +
+                        "What you thinking?\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.FriendReconsider:
                     DialogueSpeaker = _friendName;
                     DialogueText =
-                        "\"Back again? I'm still down if you're ready to stop running solo and build a real crew.\"";
+                        "\"Back again? Offer still good if you're ready to stop running solo and build a real crew.\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.RightHandMan:
                     DialogueSpeaker = _friendName + " (Right-Hand Man)";
                     DialogueText =
-                        "\"What's the move, boss? Streets are moving fast today.\"";
+                        "\"What's the play, boss? Streets moving fast today.\"";
                     DialogueOpen = true;
                     break;
 
@@ -478,21 +478,21 @@ namespace GangMod.Integration
             {
                 case NpcInteractionKind.FriendOffer:
                 case NpcInteractionKind.FriendReconsider:
-                    if (GUILayout.Button("1. \"I'm down. Let's put our name on this city.\""))
+                    if (GUILayout.Button("1. \"I'm down. Let's run this city.\""))
                         AcceptFriendOffer();
-                    if (GUILayout.Button("2. \"Who's calling shots and what's the split?\""))
+                    if (GUILayout.Button("2. \"Who calling shots and what's the split?\""))
                     {
                         CurrentDialogueKind = NpcInteractionKind.FriendSplitTalk;
                         DialogueText =
-                            "\"You're the boss—you pick the name, the colors, and where we set up base. " +
-                            "I'll be your right-hand man and help line up contacts, corners, and street hustlers.\"";
+                            "\"You the boss. You pick the name, the colors, and where we set up our base. " +
+                            "I'll be your right-hand man and line up contacts, corners, and shooters.\"";
                     }
-                    if (GUILayout.Button("3. \"Break down how turf, payroll, and heat work.\""))
+                    if (GUILayout.Button("3. \"Run down how turf, payroll, and heat work.\""))
                     {
                         CurrentDialogueKind = NpcInteractionKind.FriendInfo;
                         DialogueText =
-                            "\"We claim spots for daily cash, recruit street NPCs as Dealers, Enforcers, or Lookouts, " +
-                            "and set up a Base anywhere we want. Just pay your crew ($25/day each) or they'll flip—and watch your Police Heat.\"";
+                            "\"We take spots for daily dirty cash, launder it at our base, and hire street hustlers as Dealers, Enforcers, or Lookouts. " +
+                            "Keep payroll ($25/day each) covered or they'll flip on us, and watch DEA heat.\"";
                     }
                     if (GUILayout.Button("4. \"Nah, I'm staying solo for now.\" (Decline)"))
                         DeclineFriendOffer();
@@ -507,7 +507,7 @@ namespace GangMod.Integration
                     break;
 
                 case NpcInteractionKind.RightHandMan:
-                    if (GUILayout.Button("1. \"Pull up the Gang Board — let's check operations.\""))
+                    if (GUILayout.Button("1. \"Pull up the Gang Board — let's check ops.\""))
                     {
                         DialogueOpen = false;
                         _friendNpc?.ShowWorldSpaceDialogue("Right here, boss.", 4f);
@@ -938,7 +938,7 @@ namespace GangMod.Integration
             _confrontRivalId = rival.Id;
             _confrontRivalName = rival.Name;
             DialogueSpeaker = rival.Name + " Enforcer";
-            DialogueText = "\"Hold up—you're walking on " + rival.Name + " turf. Pay $50 street tax or we handle this right now.\"";
+            DialogueText = "\"Hold up homie, you walking on " + rival.Name + " turf. Drop $50 street tax or we got a problem right now.\"";
             CurrentDialogueKind = NpcInteractionKind.RivalConfrontation;
             DialogueOpen = true;
         }
