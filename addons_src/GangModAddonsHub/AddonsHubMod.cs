@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GangMod.Core;
 using GangMod.Integration;
 using GangMod.Systems;
@@ -8,6 +9,7 @@ using Il2CppScheduleOne.Money;
 using Il2CppScheduleOne.ObjectScripts;
 using Il2CppScheduleOne.Persistence;
 using Il2CppScheduleOne.PlayerScripts;
+using Il2CppScheduleOne.Property;
 using Il2CppScheduleOne.Vehicles;
 using MelonLoader;
 using UnityEngine;
@@ -30,9 +32,11 @@ namespace GangModAddonsHub
         private bool _neverWanted;
         private bool _freezeTime;
 
-        // Vehicle state
+        // Vehicle & Travel state
         private bool _vehicleBoost;
         private Vector2 _vehicleScroll;
+        private Vector2 _travelScroll;
+        private readonly List<(string name, Vector3 pos)> _savedPins = new List<(string, Vector3)>();
 
         // War & Lay Low state
         private int _wavesRemaining;
@@ -50,8 +54,9 @@ namespace GangModAddonsHub
 
         private static readonly string[] Tabs =
         {
-            "Player", "Money", "World", "Police",
-            "Vehicles", "Grow/Mix", "War/Gang", "Perks/Keys"
+            "Player", "Money", "World",
+            "Travel", "Police", "Vehicles",
+            "Grow/Mix", "War/Gang", "Perks/Keys"
         };
 
         private static readonly KeyCode[] RebindCandidates =
@@ -177,20 +182,17 @@ namespace GangModAddonsHub
             {
                 GUILayout.BeginVertical();
 
-                // 2 rows of 4 tabs for clean readability
-                GUILayout.BeginHorizontal();
-                for (int i = 0; i < 4; i++)
+                // 3 rows of 3 tabs for clean readability
+                for (int row = 0; row < 3; row++)
                 {
-                    if (GUILayout.Toggle(_tab == i, Tabs[i], "Button")) _tab = i;
+                    GUILayout.BeginHorizontal();
+                    for (int col = 0; col < 3; col++)
+                    {
+                        int idx = row * 3 + col;
+                        if (GUILayout.Toggle(_tab == idx, Tabs[idx], "Button")) _tab = idx;
+                    }
+                    GUILayout.EndHorizontal();
                 }
-                GUILayout.EndHorizontal();
-
-                GUILayout.BeginHorizontal();
-                for (int i = 4; i < 8; i++)
-                {
-                    if (GUILayout.Toggle(_tab == i, Tabs[i], "Button")) _tab = i;
-                }
-                GUILayout.EndHorizontal();
 
                 GUILayout.Space(8);
 
@@ -199,11 +201,12 @@ namespace GangModAddonsHub
                     case 0: DrawPlayerTab(); break;
                     case 1: DrawMoneyTab(); break;
                     case 2: DrawWorldTab(); break;
-                    case 3: DrawPoliceTab(); break;
-                    case 4: DrawVehiclesTab(); break;
-                    case 5: DrawProductionTab(); break;
-                    case 6: DrawWarGangTab(); break;
-                    case 7: DrawPerksAndKeysTab(); break;
+                    case 3: DrawFastTravelTab(); break;
+                    case 4: DrawPoliceTab(); break;
+                    case 5: DrawVehiclesTab(); break;
+                    case 6: DrawProductionTab(); break;
+                    case 7: DrawWarGangTab(); break;
+                    case 8: DrawPerksAndKeysTab(); break;
                 }
 
                 GUILayout.FlexibleSpace();
@@ -302,6 +305,80 @@ namespace GangModAddonsHub
                 }
                 catch { }
             }
+        }
+
+        private void DrawFastTravelTab()
+        {
+            if (WorldNpcDirector.TryGetActiveNavTarget(out Vector3 navPos, out string navLabel))
+            {
+                if (GUILayout.Button("Fast Travel -> " + navLabel))
+                    WorldNpcDirector.TryFastTravelTo(navPos, navLabel);
+            }
+
+            var pg = GangManager.GetPlayerGang();
+            if (pg != null && pg.HasCustomBase)
+            {
+                if (GUILayout.Button("Fast Travel -> Gang Base"))
+                    WorldNpcDirector.TryFastTravelTo(new Vector3(pg.BasePosX, pg.BasePosY, pg.BasePosZ), pg.Name + " Base");
+            }
+
+            GUILayout.Space(6);
+            if (GUILayout.Button("Save Current Location as Fast Travel Pin"))
+            {
+                if (Player.Local != null)
+                {
+                    if (_savedPins.Count >= 6) _savedPins.RemoveAt(0);
+                    string pinName = "Pin #" + (_savedPins.Count + 1);
+                    _savedPins.Add((pinName, Player.Local.transform.position));
+                    GangNotifications.Push("Pin Saved", "Saved " + pinName + " for Fast Travel.", NotificationKind.Good);
+                }
+            }
+
+            for (int i = 0; i < _savedPins.Count; i++)
+            {
+                var pin = _savedPins[i];
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("TP -> " + pin.name))
+                    WorldNpcDirector.TryFastTravelTo(pin.pos, pin.name);
+                if (GUILayout.Button("X", GUILayout.Width(28)))
+                {
+                    _savedPins.RemoveAt(i);
+                    break;
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Space(6);
+            GUILayout.Label("Properties & Landmarks:");
+            _travelScroll = GUILayout.BeginScrollView(_travelScroll, GUILayout.Height(190));
+            try
+            {
+                var props = Property.Properties;
+                Vector3 pPos = Player.Local != null ? Player.Local.transform.position : Vector3.zero;
+                if (props != null && props.Count > 0)
+                {
+                    for (int i = 0; i < props.Count; i++)
+                    {
+                        var prop = props[i];
+                        if (prop == null) continue;
+                        string pName = string.IsNullOrEmpty(prop.PropertyName) ? prop.PropertyCode : prop.PropertyName;
+                        float dist = Vector3.Distance(pPos, prop.transform.position);
+                        if (GUILayout.Button(pName + " (" + dist.ToString("0") + "m)"))
+                        {
+                            WorldNpcDirector.TryFastTravelTo(prop.transform.position, pName);
+                        }
+                    }
+                }
+                else
+                {
+                    GUILayout.Label("Load a save to see properties.");
+                }
+            }
+            catch
+            {
+                GUILayout.Label("Properties unavailable.");
+            }
+            GUILayout.EndScrollView();
         }
 
         private void DrawPoliceTab()

@@ -486,6 +486,25 @@ namespace GangMod.UI
             }
             GUILayout.EndHorizontal();
 
+            GUILayout.Space(8);
+            GUILayout.Label("<b>Fast Travel</b>", RichLabel());
+            GUILayout.BeginHorizontal();
+            if (WorldNpcDirector.TryGetActiveNavTarget(out Vector3 navPos, out string navLabel))
+            {
+                if (GUILayout.Button("Fast Travel: " + navLabel))
+                {
+                    WorldNpcDirector.TryFastTravelTo(navPos, navLabel);
+                }
+            }
+            if (player.HasCustomBase)
+            {
+                if (GUILayout.Button("Fast Travel: Gang Base"))
+                {
+                    WorldNpcDirector.TryFastTravelTo(new Vector3(player.BasePosX, player.BasePosY, player.BasePosZ), player.Name + " Base");
+                }
+            }
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(10);
             GUILayout.Label("<b>Rival Gangs</b>", RichLabel());
             foreach (var g in GangManager.AllGangs())
@@ -804,6 +823,41 @@ namespace GangMod.UI
                     GangNotifications.Push("Safehouse", "No stored product.", NotificationKind.Warn);
             }
             GUILayout.EndHorizontal();
+
+            GUILayout.Space(8);
+            GUILayout.Label("<b>Fast Travel</b>", RichLabel());
+            GUILayout.BeginHorizontal();
+            if (player.HasCustomBase && GUILayout.Button("Teleport to Gang Base"))
+            {
+                WorldNpcDirector.TryFastTravelTo(new Vector3(player.BasePosX, player.BasePosY, player.BasePosZ), player.Name + " Base");
+            }
+            if (WorldNpcDirector.TryGetActiveNavTarget(out Vector3 activePos, out string activeLabel) &&
+                GUILayout.Button("Teleport to: " + activeLabel))
+            {
+                WorldNpcDirector.TryFastTravelTo(activePos, activeLabel);
+            }
+            GUILayout.EndHorizontal();
+
+            try
+            {
+                var ownedProps = Il2CppScheduleOne.Property.Property.OwnedProperties;
+                if (ownedProps != null && ownedProps.Count > 0)
+                {
+                    GUILayout.BeginHorizontal();
+                    for (int i = 0; i < ownedProps.Count; i++)
+                    {
+                        var prop = ownedProps[i];
+                        if (prop == null) continue;
+                        string pName = string.IsNullOrEmpty(prop.PropertyName) ? prop.PropertyCode : prop.PropertyName;
+                        if (GUILayout.Button("TP: " + pName))
+                        {
+                            WorldNpcDirector.TryFastTravelTo(prop.transform.position, pName);
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+            catch { }
         }
 
         private void DrawQuestsAndLogTab()

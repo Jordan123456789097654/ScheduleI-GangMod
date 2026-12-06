@@ -524,6 +524,82 @@ namespace GangMod.Integration
             }
         }
 
+        public static bool TryGetActiveNavTarget(out Vector3 targetPos, out string label)
+        {
+            targetPos = Vector3.zero;
+            label = null;
+
+            if (_captureSpot != null)
+            {
+                targetPos = _captureCenter;
+                label = "Hold Turf Block (" + (CaptureDurationSeconds - _captureElapsed).ToString("0") + "s)";
+                return true;
+            }
+            if (_applicantNpc != null && _applicantPost != null)
+            {
+                targetPos = _applicantNpc.transform.position;
+                label = "Meet " + _applicantPost.ApplicantName + " (DarkChirp)";
+                return true;
+            }
+            if (_snitchNpc != null && _snitchMember != null)
+            {
+                targetPos = _snitchNpc.transform.position;
+                label = "Track Informant " + _snitchMember.Name;
+                return true;
+            }
+            if (_bribeCopNpc != null)
+            {
+                targetPos = _bribeCopNpc.transform.position;
+                label = "Meet Crooked Officer";
+                return true;
+            }
+            if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
+            {
+                targetPos = _sitDownBossNpc.transform.position;
+                label = "Sit-Down with " + _sitDownRivalName + " Boss";
+                return true;
+            }
+            if (_activeContactNpc != null && _activeContactKind != NpcInteractionKind.None)
+            {
+                targetPos = _activeContactNpc.transform.position;
+                label = "Meet " + _activeContactName;
+                return true;
+            }
+            if (!GangManager.IsUnlocked() && !GangManager.Data.FriendOfferDeclined && _friendTextSent && _friendNpc != null)
+            {
+                targetPos = _friendNpc.transform.position;
+                label = "Meet " + _friendName + " at Hangout";
+                return true;
+            }
+            if (PinBaseToNav && GangManager.GetPlayerGang() != null && GangManager.GetPlayerGang().HasCustomBase)
+            {
+                var pg = GangManager.GetPlayerGang();
+                targetPos = new Vector3(pg.BasePosX, pg.BasePosY, pg.BasePosZ);
+                label = (pg.Emblem ?? "[BASE]") + " " + pg.Name + " Base";
+                return true;
+            }
+            return false;
+        }
+
+        public static bool TryFastTravelTo(Vector3 targetPos, string label)
+        {
+            try
+            {
+                if (Player.Local == null) return false;
+                Vector3 dest = targetPos + new Vector3(0f, 0.75f, 0f);
+                var mv = UnityEngine.Object.FindObjectOfType<PlayerMovement>();
+                if (mv != null) mv.Teleport(dest);
+                else Player.Local.transform.position = dest;
+
+                GangNotifications.Push("Fast Travel", "Arrived at " + (string.IsNullOrEmpty(label) ? "destination" : label) + ".", NotificationKind.Info);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static GameObject _waypointBeam;
 
         private static void UpdateWaypointBeacon(Vector3? targetPos)
@@ -607,47 +683,10 @@ namespace GangMod.Integration
 
                 Vector3? navTarget = null;
                 string navLabel = null;
-
-                if (_captureSpot != null)
+                if (TryGetActiveNavTarget(out Vector3 foundTarget, out string foundLabel))
                 {
-                    navTarget = _captureCenter;
-                    navLabel = "Hold Turf Block (" + (CaptureDurationSeconds - _captureElapsed).ToString("0") + "s)";
-                }
-                else if (_applicantNpc != null && _applicantPost != null)
-                {
-                    navTarget = _applicantNpc.transform.position;
-                    navLabel = "Meet " + _applicantPost.ApplicantName + " (DarkChirp)";
-                }
-                else if (_snitchNpc != null && _snitchMember != null)
-                {
-                    navTarget = _snitchNpc.transform.position;
-                    navLabel = "Track Informant " + _snitchMember.Name;
-                }
-                else if (_bribeCopNpc != null)
-                {
-                    navTarget = _bribeCopNpc.transform.position;
-                    navLabel = "Meet Crooked Officer";
-                }
-                else if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
-                {
-                    navTarget = _sitDownBossNpc.transform.position;
-                    navLabel = "Sit-Down with " + _sitDownRivalName + " Boss";
-                }
-                else if (_activeContactNpc != null && _activeContactKind != NpcInteractionKind.None)
-                {
-                    navTarget = _activeContactNpc.transform.position;
-                    navLabel = "Meet " + _activeContactName;
-                }
-                else if (!GangManager.IsUnlocked() && !GangManager.Data.FriendOfferDeclined && _friendTextSent && _friendNpc != null)
-                {
-                    navTarget = _friendNpc.transform.position;
-                    navLabel = "Meet " + _friendName + " at Hangout";
-                }
-                else if (PinBaseToNav && GangManager.GetPlayerGang() != null && GangManager.GetPlayerGang().HasCustomBase)
-                {
-                    var pg = GangManager.GetPlayerGang();
-                    navTarget = new Vector3(pg.BasePosX, pg.BasePosY, pg.BasePosZ);
-                    navLabel = (pg.Emblem ?? "[BASE]") + " " + pg.Name + " Base";
+                    navTarget = foundTarget;
+                    navLabel = foundLabel;
                 }
 
                 UpdateWaypointBeacon(navTarget);
