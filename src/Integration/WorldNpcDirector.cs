@@ -538,10 +538,10 @@ namespace GangMod.Integration
                         ResolvePoliceBribe(150f, 35f, 0.10);
                     if (GUILayout.Button("2. [Big Envelope] \"Take $300 and wipe our Heat to 0.\""))
                         ResolvePoliceBribe(300f, 100f, 0.05);
-                    if (GUILayout.Button("3. \"Is Internal Affairs watching this block?\""))
+                    if (GUILayout.Button("3. \"You sure the DEA ain't watching this block?\""))
                     {
                         CurrentDialogueKind = NpcInteractionKind.PoliceBribeCheck;
-                        DialogueText = "\"Relax, nobody's wired here... probably. You handing over the cash or wasting my time?\"";
+                        DialogueText = "\"Relax, feds aren't on this frequency... probably. You handing over the cash or wasting my time?\"";
                     }
                     if (GUILayout.Button("4. \"Forget it—walk away.\""))
                     {
@@ -730,18 +730,24 @@ namespace GangMod.Integration
                 player.Cash -= cost;
             }
 
-            // Low chance it's a sting operation and you get busted!
+            // Low chance it's an undercover DEA sting and you get busted!
             if (_rng.NextDouble() < stingChance)
             {
-                GangManager.AddHeat(player, 25f);
-                _bribeCopNpc?.ShowWorldSpaceDialogue("FREEZE! Internal Affairs sting — you're busted!", 8f);
+                float seized = player.Cash * 0.15f;
+                player.Cash = Math.Max(0f, player.Cash - seized);
+                GangManager.AddHeat(player, 35f);
+
+                _bribeCopNpc?.ShowWorldSpaceDialogue("DEA! Hands up — you're under arrest for bribery & distribution!", 8f);
                 try
                 {
                     if (Player.Local != null && Player.Local.CrimeData != null)
                         Player.Local.CrimeData.SetPursuitLevel(PlayerCrimeData.EPursuitLevel.Arresting);
                 }
                 catch { }
-                GangNotifications.Push("BUSTED! (Sting Op)", "The bribe was a setup! Police are moving in to arrest you!", NotificationKind.Bad);
+                GangNotifications.Push(
+                    "DEA UNDERCOVER STING!",
+                    "It was a federal setup! DEA seized $" + seized.ToString("0") + " and units are closing in!",
+                    NotificationKind.Bad);
             }
             else
             {

@@ -76,7 +76,7 @@ namespace GangMod.Integration
         private static readonly string[] CopLines =
         {
             "Drop the envelope and those files disappear tonight.",
-            "Internal Affairs has been sniffing around, so don't get sloppy.",
+            "DEA task force has been running wiretaps in Downtown, so don't get sloppy.",
             "I can bury the warrants, but it's gonna cost you.",
             "One more shootout in Downtown and even I can't cover for you.",
             "You pay on time, my squad looks the other way."
