@@ -29,6 +29,8 @@ namespace GangMod.Integration
         PoliceBribeMeet,
         PoliceBribeCheck,
         SnitchConfrontation,
+        DarkChirpApplicantMeet,
+        CrewBodyguardToggle,
         QuestContact,
         QuestInfo,
         BackdoorContact,
@@ -61,6 +63,12 @@ namespace GangMod.Integration
         private static NPC _bribeCopNpc;
         private static NPC _snitchNpc;
         private static CrewMemberState _snitchMember;
+        private static NPC _applicantNpc;
+        private static DarkChirpPost _applicantPost;
+        private static NPC _bodyguardNpc;
+        private static NPC _nearbyCrewNpc;
+        private static float _nextBodyguardFollowTime;
+        private static float _nextBaseRaidTime = 240f;
 
         // Real-time 30s block capture state
         private static SpotState _captureSpot;
@@ -120,6 +128,10 @@ namespace GangMod.Integration
             _bribeCopNpc = null;
             _snitchNpc = null;
             _snitchMember = null;
+            _applicantNpc = null;
+            _applicantPost = null;
+            _bodyguardNpc = null;
+            _nearbyCrewNpc = null;
             _captureSpot = null;
             _captureDefender = null;
             _captureElapsed = 0f;
@@ -164,6 +176,26 @@ namespace GangMod.Integration
                     RefreshCrewNpcs(pPos);
                 }
 
+                // Bodyguard follow loop
+                if (_bodyguardNpc != null && _bodyguardNpc.Movement != null && Time.realtimeSinceStartup >= _nextBodyguardFollowTime)
+                {
+                    _nextBodyguardFollowTime = Time.realtimeSinceStartup + 1.5f;
+                    Vector3 followPos = pPos - Player.Local.transform.forward * 2.5f;
+                    if (Vector3.Distance(_bodyguardNpc.transform.position, followPos) > 3.0f)
+                        _bodyguardNpc.Movement.SetDestination(followPos);
+                }
+
+                // Rival Base Raid check when player has a base & active rivals
+                if (player != null && player.HasCustomBase && player.SpotIds.Count >= 2 && Time.realtimeSinceStartup >= _nextBaseRaidTime)
+                {
+                    _nextBaseRaidTime = Time.realtimeSinceStartup + 300f;
+                    if (_rng.NextDouble() < 0.25)
+                    {
+                        GangNotifications.Push("BASE UNDER ATTACK!", "Rival goons are hitting your Base! Defend the block!", NotificationKind.Bad);
+                        SpawnHostileEncounter(3);
+                    }
+                }
+
                 if (player != null && !DialogueOpen && Time.realtimeSinceStartup >= _nextConfrontationTime)
                 {
                     bool night = GameBridge.IsNightTime();
@@ -200,6 +232,15 @@ namespace GangMod.Integration
                                 winnerId == player.Id ? "Block Captured!" : "Capture Failed!",
                                 (winner != null ? winner.Name : winnerId) + " took spot " + wonSpot.Id + ".",
                                 winnerId == player.Id ? NotificationKind.Good : NotificationKind.Bad);
+                            if (winnerId == player.Id)
+                            {
+                                var distObj = GangManager.Data.Districts.Find(d => d.Id == wonSpot.DistrictId);
+                                if (distObj != null && distObj.OwnerGangId == player.Id)
+                                {
+                                    GangNotifications.Push("DISTRICT TAKEOVER!", "Rival Boss & 4 shooters rolling up for a final showdown!", NotificationKind.Bad);
+                                    SpawnHostileEncounter(4, def != null ? def.ColorHex : null);
+                                }
+                            }
                             GangMod.UI.MapOverlay.Refresh();
                         }
                     }
@@ -278,6 +319,16 @@ namespace GangMod.Integration
                 }
             }
 
+            if (_applicantNpc != null && _applicantPost != null)
+            {
+                if (Vector3.Distance(pPos, _applicantNpc.transform.position) <= 3.5f)
+                {
+                    _nearbyKind = NpcInteractionKind.DarkChirpApplicantMeet;
+                    NearbyPromptText = "[E] Meet DarkChirp Applicant (" + _applicantPost.ApplicantName + ")";
+                    return;
+                }
+            }
+
             if (_snitchNpc != null && _snitchMember != null)
             {
                 if (Vector3.Distance(pPos, _snitchNpc.transform.position) <= 3.5f)
@@ -337,7 +388,24 @@ namespace GangMod.Integration
                 }
             }
 
-            if (player != null && player.Members < GangManager.Config.MembersCap)
+            if (player != null)
+            {
+                foreach (var c in _crewNpcs)
+                {
+                    if (c.npc != null && Vector3.Distance(pPos, c.npc.transform.position) <= 3.0f)
+                    {
+                        _nearbyCrewNpc = c.npc;
+                        _nearbyKind = NpcInteractionKind.CrewBodyguardToggle;
+                        string cName = string.IsNullOrEmpty(c.npc.FirstName) ? "Crew" : c.npc.FirstName;
+                        NearbyPromptText = _bodyguardNpc == c.npc
+                            ? "[E] Tell " + cName + " to Stand Down"
+                            : "[E] " + cName + " [" + c.roleLabel + "] — Follow Me (Bodyguard)";
+                        return;
+                    }
+                }
+            }
+
+            if (player != null && player.Members < GangManager.GetEffectiveMembersCap(player))
             {
                 NPC candidate = FindNearestRecruitableNpc(pPos, 3.0f);
                 if (candidate != null)
@@ -406,6 +474,30 @@ namespace GangMod.Integration
                     DialogueOpen = true;
                     break;
 
+                case NpcInteractionKind.DarkChirpApplicantMeet:
+                    DialogueSpeaker = _applicantPost != null ? _applicantPost.ApplicantName + " (DarkChirp)" : "Applicant";
+                    DialogueText = "\"Yo, saw your post on DarkChirp. I'm ready to work " +
+                                   (_applicantPost != null ? _applicantPost.ApplicantRole : "the block") +
+                                   ". You got the $100 signing cut?\"";
+                    DialogueOpen = true;
+                    break;
+
+                case NpcInteractionKind.CrewBodyguardToggle:
+                    if (_nearbyCrewNpc != null)
+                    {
+                        if (_bodyguardNpc == _nearbyCrewNpc)
+                        {
+                            _bodyguardNpc = null;
+                            _nearbyCrewNpc.ShowWorldSpaceDialogue("Aight, holding this spot.", 4f);
+                        }
+                        else
+                        {
+                            _bodyguardNpc = _nearbyCrewNpc;
+                            _nearbyCrewNpc.ShowWorldSpaceDialogue("Right behind you, boss!", 4f);
+                        }
+                    }
+                    break;
+
                 case NpcInteractionKind.QuestContact:
                     DialogueSpeaker = _activeContactName;
                     DialogueText = "\"Good, you showed up. You got the drop handled?\"";
@@ -434,7 +526,13 @@ namespace GangMod.Integration
                         "Holding Block: " + pct.ToString("0") + "% (" + (CaptureDurationSeconds - _captureElapsed).ToString("0") + "s left)");
                 }
 
-                if (_snitchNpc != null && _snitchMember != null)
+                if (_applicantNpc != null && _applicantPost != null)
+                {
+                    float dist = Vector3.Distance(pPos, _applicantNpc.transform.position);
+                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
+                        "Meet DarkChirp Applicant " + _applicantPost.ApplicantName + " (" + dist.ToString("0") + "m)");
+                }
+                else if (_snitchNpc != null && _snitchMember != null)
                 {
                     float dist = Vector3.Distance(pPos, _snitchNpc.transform.position);
                     GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
@@ -709,6 +807,19 @@ namespace GangMod.Integration
                     }
                     break;
 
+                case NpcInteractionKind.DarkChirpApplicantMeet:
+                    if (GUILayout.Button("1. \"Welcome to the crew. Here's $100.\""))
+                    {
+                        DialogueOpen = false;
+                        ResolveDarkChirpApplicant(true);
+                    }
+                    if (GUILayout.Button("2. \"Nah, you look sketchy. Beat it.\""))
+                    {
+                        DialogueOpen = false;
+                        ResolveDarkChirpApplicant(false);
+                    }
+                    break;
+
                 case NpcInteractionKind.QuestContact:
                     if (GUILayout.Button("1. \"Everything's handled. Pay me my cut.\""))
                     {
@@ -842,6 +953,76 @@ namespace GangMod.Integration
             GameBridge.TrySendNpcSms(_recruitCandidateNpc, "Signed on as your " + role + ". Keep payroll steady and I got your back.");
             GangNotifications.Push("Recruited " + cName, cName + " joined as " + role + ".", NotificationKind.Good);
             _recruitCandidateNpc = null;
+        }
+
+        public static bool ScheduleDarkChirpApplicantMeet(DarkChirpPost post)
+        {
+            if (Player.Local == null || post == null) return false;
+            Vector3 pPos = Player.Local.transform.position;
+            NPC npc = FindNearestAvailableNpc(pPos, 18f, 95f);
+            if (npc == null) return false;
+
+            _applicantNpc = npc;
+            _applicantPost = post;
+            Vector3 meetPos = pPos + Player.Local.transform.forward * 20f - Player.Local.transform.right * 6f;
+            if (npc.Movement != null)
+            {
+                npc.Movement.Warp(meetPos);
+                npc.Movement.FacePoint(pPos, 0.5f);
+            }
+            npc.ShowWorldSpaceDialogue("Yo, I replied on DarkChirp!", 10f);
+            return true;
+        }
+
+        private static void ResolveDarkChirpApplicant(bool hire)
+        {
+            var post = _applicantPost;
+            var npc = _applicantNpc;
+            _applicantPost = null;
+            _applicantNpc = null;
+            if (!hire || post == null) return;
+            post.Handled = true;
+
+            var player = GangManager.GetPlayerGang();
+            if (player == null) return;
+
+            if (post.IsUndercoverCop)
+            {
+                GangManager.AddHeat(player, 25f);
+                npc?.ShowWorldSpaceDialogue("DEA! Freeze! You just tried to hire a federal agent!", 8f);
+                try
+                {
+                    if (Player.Local != null && Player.Local.CrimeData != null)
+                        Player.Local.CrimeData.SetPursuitLevel(PlayerCrimeData.EPursuitLevel.Arresting);
+                }
+                catch { }
+                GangNotifications.Push("UNDERCOVER COP!", post.Handle + " was DEA! Units moving in!", NotificationKind.Bad);
+                return;
+            }
+
+            if (!GameBridge.TryChangePlayerCash(-100f))
+            {
+                if (player.Cash < 100f)
+                {
+                    GangNotifications.Push("Cannot Hire", "Need $100 in wallet or gang cash.", NotificationKind.Warn);
+                    return;
+                }
+                player.Cash -= 100f;
+            }
+
+            player.Members++;
+            if (post.ApplicantRole == "Dealer") player.Dealers++;
+            else if (post.ApplicantRole == "Enforcer") player.Enforcers++;
+            else player.Lookouts++;
+
+            player.Crew.Add(new CrewMemberState { Name = post.ApplicantName, Role = post.ApplicantRole, Loyalty = 85f, DailyCut = 25f });
+            if (npc != null)
+            {
+                _crewNpcs.Add((npc, post.ApplicantRole));
+                GameBridge.TintNpcToGang(npc, player.ColorHex);
+                npc.ShowWorldSpaceDialogue("Locked in! Ready to work.", 6f);
+            }
+            GangNotifications.Push("Hired from DarkChirp", post.ApplicantName + " joined as " + post.ApplicantRole + ".", NotificationKind.Good);
         }
 
         public static bool SchedulePoliceBribeMeet()

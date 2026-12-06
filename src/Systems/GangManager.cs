@@ -373,11 +373,61 @@ namespace GangMod.Systems
         {
             if (gang == null || gang.DirtyCash <= 0f || amount <= 0f) return 0f;
             float toLaunder = Math.Min(amount, gang.DirtyCash);
-            float clean = toLaunder * 0.85f; // 15% laundering fee
+            float fee = GetLaunderFee(gang);
+            float clean = toLaunder * (1f - fee);
             gang.DirtyCash -= toLaunder;
             gang.Cash += clean;
             AddHeat(gang, 4f);
             return clean;
+        }
+
+        public static int GetGangRankIndex(GangState gang)
+        {
+            if (gang == null) return 0;
+            float score = gang.SpotIds.Count * 15f + gang.Reputation;
+            if (score >= 120f) return 3; // Kingpins
+            if (score >= 70f) return 2;  // Cartel
+            if (score >= 30f) return 1;  // Syndicate
+            return 0;                    // Street Crew
+        }
+
+        public static string GetGangRankName(GangState gang)
+        {
+            switch (GetGangRankIndex(gang))
+            {
+                case 3: return "Kingpins";
+                case 2: return "Cartel";
+                case 1: return "Syndicate";
+                default: return "Street Crew";
+            }
+        }
+
+        public static int GetEffectiveMembersCap(GangState gang)
+        {
+            int baseCap = Config != null ? Config.MembersCap : 30;
+            return baseCap + GetGangRankIndex(gang) * 5;
+        }
+
+        public static float GetLaunderFee(GangState gang)
+        {
+            switch (GetGangRankIndex(gang))
+            {
+                case 3: return 0.05f;
+                case 2: return 0.08f;
+                case 1: return 0.12f;
+                default: return 0.15f;
+            }
+        }
+
+        public static float GetBribeCost(GangState gang)
+        {
+            switch (GetGangRankIndex(gang))
+            {
+                case 3: return 75f;
+                case 2: return 100f;
+                case 1: return 125f;
+                default: return 150f;
+            }
         }
 
         public static bool BailOutCrewMember(GangState gang, CrewMemberState member, float cost = 100f)

@@ -23,6 +23,7 @@ namespace GangMod.Core
         public string Id;
         public string Name;
         public string ColorHex;          // e.g. "#C0392B", full color picker
+        public string Emblem = "[CROWN]";
         public bool IsPlayerGang;
         public int Members;
         public int Dealers;              // +$25/day bonus per dealer

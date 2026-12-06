@@ -35,9 +35,15 @@ namespace GangMod.UI
             "Green Syndicate", "Night Owls", "Street Kings", "Iron Ravens"
         };
 
+        private static readonly string[] EmblemPresets =
+        {
+            "[CROWN]", "[SKULL]", "[VIPER]", "[RAVEN]", "[DOLLAR]", "[FLAME]"
+        };
+        private string _selectedEmblem = "[CROWN]";
+
         private static readonly string[] TabNames =
         {
-            "Overview", "Territory", "Ops", "Diplomacy", "Safehouse", "Quests & Log"
+            "Overview", "DarkChirp", "Territory", "Ops", "Diplomacy", "Safehouse", "Quests & Log"
         };
 
         public bool IsOpen => _windowVisible;
@@ -247,6 +253,16 @@ namespace GangMod.UI
             GUILayout.Label("Selected: " + _form.ColorHex);
 
             GUILayout.Space(4);
+            GUILayout.Label("Gang emblem: <b>" + _selectedEmblem + "</b>", RichLabel());
+            GUILayout.BeginHorizontal();
+            foreach (string emb in EmblemPresets)
+            {
+                if (GUILayout.Button(emb))
+                    _selectedEmblem = emb;
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4);
             GUILayout.Label("Starting crew: <b>2 members</b> (You + Childhood Friend) | Buy-in: <b>$200</b>", RichLabel());
 
             GUILayout.Space(8);
@@ -261,6 +277,8 @@ namespace GangMod.UI
             {
                 if (_form.Confirm())
                 {
+                    var pg = GangManager.GetPlayerGang();
+                    if (pg != null) pg.Emblem = _selectedEmblem;
                     _tabIndex = 0;
                     MapOverlay.Refresh();
                     if (!GangManager.Data.TutorialCompleted)
@@ -287,11 +305,12 @@ namespace GangMod.UI
             switch (_tabIndex)
             {
                 case 0: DrawOverviewTab(); break;
-                case 1: DrawTerritoryTab(); break;
-                case 2: DrawOpsTab(); break;
-                case 3: DrawDiplomacyTab(); break;
-                case 4: DrawSafehouseTab(); break;
-                case 5: DrawQuestsAndLogTab(); break;
+                case 1: DrawDarkChirpTab(); break;
+                case 2: DrawTerritoryTab(); break;
+                case 3: DrawOpsTab(); break;
+                case 4: DrawDiplomacyTab(); break;
+                case 5: DrawSafehouseTab(); break;
+                case 6: DrawQuestsAndLogTab(); break;
             }
             GUILayout.EndScrollView();
 
@@ -320,10 +339,10 @@ namespace GangMod.UI
             GUI.backgroundColor = ParseHexColor(player.ColorHex, Color.white);
             GUILayout.Button(" ", GUILayout.Width(24), GUILayout.Height(24));
             GUI.backgroundColor = prev;
-            GUILayout.Label("<b>" + player.Name + "</b> (" + player.ColorHex + ")", RichLabel());
+            GUILayout.Label("<b>" + (player.Emblem ?? "[CROWN]") + " " + player.Name + "</b> (" + player.ColorHex + ") — Rank: <b>" + GangManager.GetGangRankName(player) + "</b>", RichLabel());
             GUILayout.EndHorizontal();
 
-            GUILayout.Label("Members: " + player.Members + " / " + GangManager.Config.MembersCap +
+            GUILayout.Label("Members: " + player.Members + " / " + GangManager.GetEffectiveMembersCap(player) +
                             "  (Combat Power: " + GangManager.GetCombatPower(player).ToString("0.0") + ")");
             GUILayout.Label("Clean Cash: $" + player.Cash.ToString("0.00") +
                             "  |  Dirty Cash: $" + player.DirtyCash.ToString("0.00") +
@@ -387,7 +406,7 @@ namespace GangMod.UI
                     GangNotifications.Push("New Recruit", player.Name + " now has " + player.Members + " members.", NotificationKind.Good);
                 }
             }
-            if (GUILayout.Button("Meet Cop to Bribe ($150+)"))
+            if (GUILayout.Button("Meet Cop to Bribe ($" + GangManager.GetBribeCost(player).ToString("0") + ")"))
             {
                 if (player.Heat <= 0f)
                 {
@@ -441,6 +460,49 @@ namespace GangMod.UI
                 string truce = DiplomacySystem.AreTruced(player.Id, g.Id, GangManager.Data) ? " [TRUCE]" : "";
                 GUILayout.Label("- " + g.Name + " | Members: " + g.Members + " | Cash: $" + g.Cash.ToString("0") +
                                 " | Spots: " + g.SpotIds.Count + " | Rel: " + rel.ToString("0") + truce);
+            }
+        }
+
+        private void DrawDarkChirpTab()
+        {
+            GangState player = GangManager.GetPlayerGang();
+            if (player == null) return;
+
+            GUILayout.Label("<b>DarkChirp — Black-Market Social Feed</b>", RichLabel());
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Post: Hiring Dealers"))
+                DarkChirpFeed.PostHiringAd(player, "Dealer");
+            if (GUILayout.Button("Post: Hiring Enforcers"))
+                DarkChirpFeed.PostHiringAd(player, "Enforcer");
+            if (GUILayout.Button("Post: Flex Turf"))
+                DarkChirpFeed.PostTurfFlex(player);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8);
+            var posts = DarkChirpFeed.Posts;
+            for (int i = 0; i < posts.Count && i < 15; i++)
+            {
+                var p = posts[i];
+                GUILayout.BeginVertical();
+                GUILayout.Label("<b>" + p.Handle + "</b> <color=#aaaaaa>(" + p.TimeLabel + ")</color>", RichLabel());
+                GUILayout.Label("  " + p.Text);
+                if (p.IsApplicant && !p.Handled)
+                {
+                    if (GUILayout.Button("Meet " + p.ApplicantName + " (" + p.ApplicantRole + ")", GUILayout.Width(190)))
+                    {
+                        if (WorldNpcDirector.ScheduleDarkChirpApplicantMeet(p))
+                        {
+                            _windowVisible = false;
+                            GangNotifications.Push("DarkChirp Meet Set", "Go meet " + p.ApplicantName + " nearby.", NotificationKind.Info);
+                        }
+                        else
+                        {
+                            GangNotifications.Push("Unavailable", "No NPC available nearby right now.", NotificationKind.Warn);
+                        }
+                    }
+                }
+                GUILayout.Space(4);
+                GUILayout.EndVertical();
             }
         }
 

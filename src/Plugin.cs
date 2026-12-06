@@ -19,7 +19,7 @@ namespace GangMod
 {
     public class Plugin : MelonMod
     {
-        public const string ModVersion = "0.2.0";
+        public const string ModVersion = "0.3.0";
 
         private readonly GangBoardWindow _board = new GangBoardWindow();
         private readonly System.Random _rng = new System.Random();
