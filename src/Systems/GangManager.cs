@@ -249,9 +249,22 @@ namespace GangMod.Systems
                     gang.Members = cap;
                 ClampRoles(gang);
 
-                // Payroll, loyalty & injury/jail recovery for player gang
+                // Payroll, loyalty, dealer stash sales & injury/jail recovery for player gang
                 if (gang.IsPlayerGang)
                 {
+                    if (gang.Dealers > 0 && !string.IsNullOrEmpty(gang.SafehouseId))
+                    {
+                        var sh = Data.Safehouses.Find(s => s.Id == gang.SafehouseId);
+                        if (sh != null && sh.StoredProduct > 0)
+                        {
+                            int moved = Math.Min(sh.StoredProduct, gang.Dealers * 2);
+                            sh.StoredProduct -= moved;
+                            float earned = moved * 65f;
+                            gang.DirtyCash += earned;
+                            GangNotifications.Push("Crew Sales", "Your dealers moved " + moved + " stash units for $" + earned.ToString("0") + " dirty cash.", NotificationKind.Good);
+                        }
+                    }
+
                     foreach (var c in gang.Crew)
                     {
                         if (c.UnavailableDays > 0) c.UnavailableDays--;

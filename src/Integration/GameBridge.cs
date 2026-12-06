@@ -172,7 +172,15 @@ namespace GangMod.Integration
             {
                 if (MoneyManager.Instance == null) return false;
                 if (delta < 0f && MoneyManager.Instance.cashBalance < -delta) return false;
-                MoneyManager.Instance.ChangeCashBalance(delta, true, true);
+                GangMod.Patches.SalesEmpireHook.SuppressHook = true;
+                try
+                {
+                    MoneyManager.Instance.ChangeCashBalance(delta, true, true);
+                }
+                finally
+                {
+                    GangMod.Patches.SalesEmpireHook.SuppressHook = false;
+                }
                 return true;
             }
             catch

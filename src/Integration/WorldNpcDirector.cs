@@ -98,6 +98,17 @@ namespace GangMod.Integration
 
         public static Action OnOpenGangBoardRequested;
 
+        public static void SendDailyRightHandReport(GangState player)
+        {
+            if (player == null) return;
+            GameBridge.TrySendNpcSms(
+                _friendNpc,
+                "Daily rundown boss: Clean $" + player.Cash.ToString("0") +
+                " | Dirty $" + player.DirtyCash.ToString("0") +
+                " | Heat " + player.Heat.ToString("0") + "/100" +
+                " | Spots " + player.SpotIds.Count + ".");
+        }
+
         public static void Reset()
         {
             _friendNpc = null;

@@ -149,6 +149,12 @@ namespace GangMod
                                 }
                             }
 
+                            var pg = GangManager.GetPlayerGang();
+                            if (pg != null)
+                            {
+                                WorldNpcDirector.SendDailyRightHandReport(pg);
+                            }
+
                             MapOverlay.Refresh();
                         }
                     }
