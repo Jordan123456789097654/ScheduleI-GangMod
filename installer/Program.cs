@@ -132,6 +132,7 @@ namespace GangModInstaller
         private CheckBox _chkGangMod;
         private CheckBox _chkDesktopShortcut;
         private CheckBox _chkBackupSaves;
+        private CheckBox _chkBackupGame;
         private CheckedListBox _addonsList;
         private Label _addonsStatus;
         private Button _btnInstallDotNet6;
@@ -537,6 +538,16 @@ namespace GangModInstaller
                 Text = "Back up GangMod_Saves before updating"
             };
 
+            _chkBackupGame = new CheckBox
+            {
+                Left = 22,
+                Top = 114,
+                Width = 420,
+                Height = 22,
+                Checked = false,
+                Text = "Back up current Schedule I files & game saves"
+            };
+
             bool hasNet6 = HasDotNet6Runtime();
             _btnInstallDotNet6 = new Button
             {
@@ -552,7 +563,7 @@ namespace GangModInstaller
             var addonsLbl = new Label
             {
                 Left = 22,
-                Top = 118,
+                Top = 142,
                 Width = 380,
                 Height = 20,
                 Text = "Community Addons (from GitHub Addons/ folder):"
@@ -561,7 +572,7 @@ namespace GangModInstaller
             var refreshBtn = new Button
             {
                 Left = 450,
-                Top = 114,
+                Top = 138,
                 Width = 86,
                 Height = 24,
                 Text = "Refresh"
@@ -571,16 +582,16 @@ namespace GangModInstaller
             _addonsList = new CheckedListBox
             {
                 Left = 22,
-                Top = 142,
+                Top = 166,
                 Width = 515,
-                Height = 100,
+                Height = 84,
                 CheckOnClick = true
             };
 
             _addonsStatus = new Label
             {
                 Left = 22,
-                Top = 248,
+                Top = 254,
                 Width = 515,
                 Height = 22,
                 ForeColor = Color.DimGray,
@@ -591,6 +602,7 @@ namespace GangModInstaller
             _contentPanel.Controls.Add(_chkGangMod);
             _contentPanel.Controls.Add(_chkDesktopShortcut);
             _contentPanel.Controls.Add(_chkBackupSaves);
+            _contentPanel.Controls.Add(_chkBackupGame);
             _contentPanel.Controls.Add(_btnInstallDotNet6);
             _contentPanel.Controls.Add(addonsLbl);
             _contentPanel.Controls.Add(refreshBtn);
@@ -835,6 +847,37 @@ namespace GangModInstaller
                     }
                 }
 
+                if (_chkBackupGame != null && _chkBackupGame.Checked)
+                {
+                    Log("Backing up Schedule I game files & saves...");
+                    string parent = Directory.GetParent(gameDir)?.FullName ?? gameDir;
+                    string fullBackup = Path.Combine(parent, "ScheduleI_Backup_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                    string gameFilesOut = Path.Combine(fullBackup, "GameFiles");
+                    Directory.CreateDirectory(gameFilesOut);
+
+                    foreach (string fname in new[] { "Schedule I.exe", "GameAssembly.dll", "UnityPlayer.dll", "version.dll" })
+                    {
+                        string src = Path.Combine(gameDir, fname);
+                        if (File.Exists(src))
+                            File.Copy(src, Path.Combine(gameFilesOut, fname), true);
+                    }
+                    foreach (string sub in new[] { "Mods", "UserData" })
+                    {
+                        string srcSub = Path.Combine(gameDir, sub);
+                        if (Directory.Exists(srcSub))
+                            CopyDirectory(srcSub, Path.Combine(gameFilesOut, sub));
+                    }
+
+                    string appDataSaves = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "AppData", "LocalLow", "TVGS", "Schedule I");
+                    if (Directory.Exists(appDataSaves))
+                    {
+                        CopyDirectory(appDataSaves, Path.Combine(fullBackup, "ScheduleI_Saves"));
+                    }
+                    Log("Backup created at: " + fullBackup);
+                }
+
                 Log("Removing GangMod.dll...");
                 string dll = Path.Combine(gameDir, "Mods", "GangMod.dll");
                 if (File.Exists(dll)) File.Delete(dll);
@@ -886,6 +929,37 @@ namespace GangModInstaller
                             File.Copy(f, Path.Combine(backupDir, Path.GetFileName(f)), true);
                         Log("Backed up GangMod_Saves to " + Path.GetFileName(backupDir));
                     }
+                }
+
+                if (_chkBackupGame != null && _chkBackupGame.Checked)
+                {
+                    Log("Backing up Schedule I game files & saves...");
+                    string parent = Directory.GetParent(gameDir)?.FullName ?? gameDir;
+                    string fullBackup = Path.Combine(parent, "ScheduleI_Backup_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                    string gameFilesOut = Path.Combine(fullBackup, "GameFiles");
+                    Directory.CreateDirectory(gameFilesOut);
+
+                    foreach (string fname in new[] { "Schedule I.exe", "GameAssembly.dll", "UnityPlayer.dll", "version.dll" })
+                    {
+                        string src = Path.Combine(gameDir, fname);
+                        if (File.Exists(src))
+                            File.Copy(src, Path.Combine(gameFilesOut, fname), true);
+                    }
+                    foreach (string sub in new[] { "Mods", "UserData" })
+                    {
+                        string srcSub = Path.Combine(gameDir, sub);
+                        if (Directory.Exists(srcSub))
+                            CopyDirectory(srcSub, Path.Combine(gameFilesOut, sub));
+                    }
+
+                    string appDataSaves = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "AppData", "LocalLow", "TVGS", "Schedule I");
+                    if (Directory.Exists(appDataSaves))
+                    {
+                        CopyDirectory(appDataSaves, Path.Combine(fullBackup, "ScheduleI_Saves"));
+                    }
+                    Log("Backup created at: " + fullBackup);
                 }
 
                 if (_chkMelonLoader.Checked)
@@ -1119,6 +1193,15 @@ namespace GangModInstaller
                     return gameDir;
             }
             return null;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (string file in Directory.GetFiles(sourceDir))
+                File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), true);
+            foreach (string dir in Directory.GetDirectories(sourceDir))
+                CopyDirectory(dir, Path.Combine(destDir, Path.GetFileName(dir)));
         }
 
         private static bool HasDotNet6Runtime()
