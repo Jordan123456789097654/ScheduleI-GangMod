@@ -26,6 +26,8 @@ namespace GangMod.Integration
         SitDownBoss,
         SitDownTerms,
         RivalConfrontation,
+        PoliceBribeMeet,
+        PoliceBribeCheck,
         QuestContact,
         QuestInfo,
         BackdoorContact,
@@ -55,6 +57,7 @@ namespace GangMod.Integration
         private static string _sitDownRivalId;
         private static string _sitDownRivalName;
         private static NPC _sitDownBossNpc;
+        private static NPC _bribeCopNpc;
 
         private static float _nextConfrontationTime = 90f;
         private static string _confrontRivalId;
@@ -93,6 +96,7 @@ namespace GangMod.Integration
             _activeContactKind = NpcInteractionKind.None;
             _recruitCandidateNpc = null;
             _sitDownBossNpc = null;
+            _bribeCopNpc = null;
             _sitDownRivalId = null;
             _crewNpcs.Clear();
             _basePropsRestored = false;
@@ -186,6 +190,16 @@ namespace GangMod.Integration
                 }
             }
 
+            if (_bribeCopNpc != null)
+            {
+                if (Vector3.Distance(pPos, _bribeCopNpc.transform.position) <= 3.5f)
+                {
+                    _nearbyKind = NpcInteractionKind.PoliceBribeMeet;
+                    NearbyPromptText = "[E] Meet Crooked Officer (Bribe)";
+                    return;
+                }
+            }
+
             if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
             {
                 if (Vector3.Distance(pPos, _sitDownBossNpc.transform.position) <= 3.5f)
@@ -272,15 +286,19 @@ namespace GangMod.Integration
 
                 case NpcInteractionKind.RecruitStreetNpc:
                     DialogueSpeaker = _recruitCandidateName;
-                    DialogueText =
-                        "\"Yeah? I've been hearing your name around town lately. What's on your mind?\"";
+                    DialogueText = DialoguePool.RandomStreetLine() + "\n\n\"What's on your mind?\"";
                     DialogueOpen = true;
                     break;
 
                 case NpcInteractionKind.SitDownBoss:
                     DialogueSpeaker = _sitDownRivalName + " Boss";
-                    DialogueText =
-                        "\"You called for a sit-down, so talk. Keep it respectful—we're both here to see if we can make money without bodies dropping.\"";
+                    DialogueText = DialoguePool.RandomRivalLine();
+                    DialogueOpen = true;
+                    break;
+
+                case NpcInteractionKind.PoliceBribeMeet:
+                    DialogueSpeaker = "Crooked Officer";
+                    DialogueText = DialoguePool.RandomCopLine();
                     DialogueOpen = true;
                     break;
 
@@ -305,7 +323,13 @@ namespace GangMod.Integration
                 if (Player.Local == null) return;
                 Vector3 pPos = Player.Local.transform.position;
 
-                if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
+                if (_bribeCopNpc != null)
+                {
+                    float dist = Vector3.Distance(pPos, _bribeCopNpc.transform.position);
+                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
+                        "Meet Crooked Officer (" + dist.ToString("0") + "m away)");
+                }
+                else if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
                 {
                     float dist = Vector3.Distance(pPos, _sitDownBossNpc.transform.position);
                     GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
@@ -509,6 +533,33 @@ namespace GangMod.Integration
                     }
                     break;
 
+                case NpcInteractionKind.PoliceBribeMeet:
+                    if (GUILayout.Button("1. [Quiet Hand-off] \"Here's $150. Lose our file (-35 Heat).\""))
+                        ResolvePoliceBribe(150f, 35f, 0.10);
+                    if (GUILayout.Button("2. [Big Envelope] \"Take $300 and wipe our Heat to 0.\""))
+                        ResolvePoliceBribe(300f, 100f, 0.05);
+                    if (GUILayout.Button("3. \"Is Internal Affairs watching this block?\""))
+                    {
+                        CurrentDialogueKind = NpcInteractionKind.PoliceBribeCheck;
+                        DialogueText = "\"Relax, nobody's wired here... probably. You handing over the cash or wasting my time?\"";
+                    }
+                    if (GUILayout.Button("4. \"Forget it—walk away.\""))
+                    {
+                        DialogueOpen = false;
+                        _bribeCopNpc = null;
+                    }
+                    break;
+
+                case NpcInteractionKind.PoliceBribeCheck:
+                    if (GUILayout.Button("1. \"Alright, here's $150.\""))
+                        ResolvePoliceBribe(150f, 35f, 0.10);
+                    if (GUILayout.Button("2. \"Too sketchy. I'm out.\""))
+                    {
+                        DialogueOpen = false;
+                        _bribeCopNpc = null;
+                    }
+                    break;
+
                 case NpcInteractionKind.QuestContact:
                     if (GUILayout.Button("1. \"Everything's handled. Pay me my cut.\""))
                     {
@@ -641,6 +692,65 @@ namespace GangMod.Integration
             GameBridge.TrySendNpcSms(_recruitCandidateNpc, "Signed on as your " + role + ". Keep payroll steady and I got your back.");
             GangNotifications.Push("Recruited " + cName, cName + " joined as " + role + ".", NotificationKind.Good);
             _recruitCandidateNpc = null;
+        }
+
+        public static bool SchedulePoliceBribeMeet()
+        {
+            if (Player.Local == null) return false;
+            Vector3 pPos = Player.Local.transform.position;
+            NPC cop = FindNearestAvailableNpc(pPos, 20f, 95f);
+            if (cop == null) return false;
+
+            _bribeCopNpc = cop;
+            Vector3 meetPos = pPos + Player.Local.transform.right * 22f + Player.Local.transform.forward * 8f;
+            if (cop.Movement != null)
+            {
+                cop.Movement.Warp(meetPos);
+                cop.Movement.FacePoint(pPos, 0.5f);
+            }
+            cop.ShowWorldSpaceDialogue("Meet me over here. Keep it quiet.", 10f);
+            GameBridge.TrySendNpcSms(cop, "Meet me nearby with $150+ cash if you want those files buried.");
+            return true;
+        }
+
+        private static void ResolvePoliceBribe(float cost, float heatDrop, double stingChance)
+        {
+            DialogueOpen = false;
+            var player = GangManager.GetPlayerGang();
+            if (player == null) { _bribeCopNpc = null; return; }
+
+            if (!GameBridge.TryChangePlayerCash(-cost))
+            {
+                if (player.Cash < cost)
+                {
+                    GangNotifications.Push("Bribe Failed", "Need $" + cost.ToString("0") + " in wallet or gang cash.", NotificationKind.Warn);
+                    _bribeCopNpc = null;
+                    return;
+                }
+                player.Cash -= cost;
+            }
+
+            // Low chance it's a sting operation and you get busted!
+            if (_rng.NextDouble() < stingChance)
+            {
+                GangManager.AddHeat(player, 25f);
+                _bribeCopNpc?.ShowWorldSpaceDialogue("FREEZE! Internal Affairs sting — you're busted!", 8f);
+                try
+                {
+                    if (Player.Local != null && Player.Local.CrimeData != null)
+                        Player.Local.CrimeData.SetPursuitLevel(PlayerCrimeData.EPursuitLevel.Arresting);
+                }
+                catch { }
+                GangNotifications.Push("BUSTED! (Sting Op)", "The bribe was a setup! Police are moving in to arrest you!", NotificationKind.Bad);
+            }
+            else
+            {
+                player.Heat = Math.Max(0f, player.Heat - heatDrop);
+                _bribeCopNpc?.ShowWorldSpaceDialogue("Pleasure doing business. Stay off the radar.", 6f);
+                GangNotifications.Push("Bribe Paid", "Police Heat dropped to " + player.Heat.ToString("0") + "/100.", NotificationKind.Good);
+            }
+
+            _bribeCopNpc = null;
         }
 
         public static bool ScheduleSitDown(string rivalId, string rivalName)

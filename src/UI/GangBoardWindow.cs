@@ -343,12 +343,21 @@ namespace GangMod.UI
                     GangNotifications.Push("New Recruit", player.Name + " now has " + player.Members + " members.", NotificationKind.Good);
                 }
             }
-            if (GUILayout.Button("Bribe Police ($150)"))
+            if (GUILayout.Button("Meet Cop to Bribe ($150+)"))
             {
-                if (GangManager.BribePolice(player, 150f, 30f))
-                    GangNotifications.Push("Police Bribed", "Heat dropped by 30 (now " + player.Heat.ToString("0") + ").", NotificationKind.Good);
+                if (player.Heat <= 0f)
+                {
+                    GangNotifications.Push("No Heat", "Police aren't looking for your crew right now.", NotificationKind.Info);
+                }
+                else if (WorldNpcDirector.SchedulePoliceBribeMeet())
+                {
+                    _windowVisible = false;
+                    GangNotifications.Push("Bribe Meet Set", "Meet the Crooked Officer in person.", NotificationKind.Info);
+                }
                 else
-                    GangNotifications.Push("Bribe Failed", "Need $150 gang cash and Heat > 0.", NotificationKind.Warn);
+                {
+                    GangNotifications.Push("Unavailable", "No contact available right now.", NotificationKind.Warn);
+                }
             }
             GUILayout.EndHorizontal();
 
