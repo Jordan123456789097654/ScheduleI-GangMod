@@ -1,0 +1,121 @@
+id,speaker,context,line,notes
+friend_001,Friend,Initial offer — player reaches $200 for the first time,Hey. You're doing better than I thought. Two hundred bucks. Not nothing.,Triggers once at $200 milestone
+friend_002,Friend,Initial offer — continuation,I've been thinking. The way things are going around here? You need people watching your back.,Follows friend_001
+friend_003,Friend,Initial offer — the ask,Let me in. I'll keep things running while you're out. What do you say?,Branch prompt; presents player choices
+friend_004,Friend,Response to player accepting the offer,Good. Then it's settled. We do this together.,choice_id=offer_1_a; response to Accept
+friend_005,Friend,Response to player asking what they get out of it,I get a cut. You get someone who won't stab you the second you turn around. Fair deal.,choice_id=offer_1_b; response to "What's in it for you?"
+friend_006,Friend,Response to player declining — first time,Alright. But when things go sideways and they will come find me.,choice_id=offer_1_c; response to Decline; re-trigger offer later
+friend_007,Friend,After joining — first day on the job,Okay. First thing — we need a spot. Somewhere we can point to and say that's ours.,Plays after gang board is unlocked
+friend_008,Friend,After gang board is unlocked,The board shows everything. Who's where. What they're pulling in. Keep an eye on it.,Tutorial hint line
+friend_009,Friend,Advising player to claim first district,Pick a district and move on it. Standing still just lets somebody else fill the gap.,Second-in-command advice
+friend_010,Friend,After first turf claim success,There it is. That's ours now. Don't get comfortable — keep going.,Reaction to first district claimed
+friend_011,Friend,Advising on recruiting,You can't run this alone. Talk to people. Some of them are ready to move if you ask.,Recruitment advice
+friend_012,Friend,Pitching an NPC to join — approach,Hey. I've seen you around. You look like someone who wants a better situation.,Friend recruiting an NPC; generic pitch
+friend_013,Friend,Pitching an NPC — selling the gang,We've got territory. We've got product moving. You'd have a real role here.,Recruiter pitch line 2
+friend_014,Friend,NPC accepts recruitment,Told you. People want in when things are real.,Reaction after NPC recruited successfully
+friend_015,Friend,NPC declines recruitment,Not everyone's ready. We'll ask again when we're bigger.,Reaction after NPC declines
+friend_016,Friend,Advising on setting prices,Don't undersell yourself. Set the price and hold it. People will come around.,Second-in-command price advice
+friend_017,Friend,Advising on protection fees,If they're on our turf they pay for the peace. That's not negotiable.,Advice on charging protection
+friend_018,Friend,Before a turf war,This is going to be loud. Stay sharp and don't leave gaps in our line.,Pre-turf-war advice
+friend_019,Friend,Player wins a turf war,We won that one. Good. Word is going to travel fast now.,Post-turf-war win reaction
+friend_020,Friend,Player loses a turf war,We got pushed back. It happens. We regroup and hit harder next time.,Post-turf-war loss reaction
+friend_021,Friend,Before an ambush,I'm hearing something's being set up along your route. Watch yourself out there.,Ambush warning hint
+friend_022,Friend,After player survives an ambush,You made it through. Good. Let's find out who set that up.,Reaction after player survives ambush
+friend_023,Friend,After player is caught in ambush unprepared,That was messy. We need better eyes on the street before this happens again.,Reaction after ambush hurts player
+friend_024,Friend,Player considers a backdoor deal,Are you sure about this? If they find out we went behind their backs this falls apart fast.,Warning before backdoor deal
+friend_025,Friend,After backdoor deal succeeds,It held. For now. Don't push it — one deal like that is enough.,Reaction after successful backdoor deal
+friend_026,Friend,After backdoor deal is exposed,It blew up. I told you. Now we need to deal with the fallout.,Reaction after backdoor deal exposed
+friend_027,Friend,Diplomacy option available,They're open to talking. We could get a truce out of this if we play it right.,Diplomacy opportunity hint
+friend_028,Friend,After truce is agreed,A truce buys us time. Use it. Build while they're not looking.,Reaction after truce with rival
+friend_029,Friend,After alliance is formed,An alliance means we move together on some things. Don't take it lightly.,Reaction after alliance formed
+friend_030,Friend,Story milestone — player earns first significant cash,Look at that number. We're not small-time anymore.,Story reaction — cash milestone
+friend_031,Friend,Story milestone — gang reaches five members,Five of us now. Enough to actually protect what we've got.,Story reaction — five members
+friend_032,Friend,Story milestone — first safehouse designated,This place is ours. Cash goes here. Product goes here. Nobody finds this.,Reaction to first safehouse designation
+friend_033,Friend,Story milestone — rival gang weakened,One of them is hurting. This is the right time to press.,Story reaction — rival weakened
+friend_034,Friend,Story milestone — player controls most of the map,Almost everything's ours. But the ones we don't have will come harder now.,Story reaction — near-total control
+friend_035,Friend,Story reaction — NPC story character reacts to gang,Heard what they said about us. We're on people's radar now. That's both good and bad.,Story integration — NPC reaction
+friend_036,Friend,Side quest offer — intel run,I need you to check something out for me. Quick job. Should be nothing.,Friend side quest offer; branch prompt
+friend_037,Friend,Side quest accepted,Good. I'll walk you through it.,choice_id=quest_1_a; response to Accept side quest
+friend_038,Friend,Side quest declined,Alright. But if you change your mind the offer stands.,choice_id=quest_1_b; response to Decline side quest
+friend_039,Friend,Side quest complete — success,Clean work. That's exactly what I needed.,Reaction after side quest success
+friend_040,Friend,Side quest failed,It went wrong. That's on both of us. We'll fix it.,Reaction after side quest failure
+friend_041,Friend,Player considering splitting territory with rival,A split could work. We hold our half and let them hold theirs. Keeps the peace.,Advice on territory split diplomacy
+friend_042,Friend,After territory split agreed,Good. Keep our half clean and they'll have no reason to push.,Reaction after territory split
+friend_043,Friend,Low gang morale warning,People are restless. We need a win soon or they'll start looking for other options.,Second-in-command morale warning
+friend_044,Friend,After gang morale improves,The mood shifted. People are feeling it now. Good timing.,Reaction after gang morale improves
+friend_045,Friend,Player idles too long without gang activity,We've been quiet too long. Somebody's going to move on our spots if we don't.,Idle warning
+friend_046,Friend,Player loses a safehouse,We lost the safehouse. That hurts. We need to set up somewhere new fast.,Reaction after safehouse lost in raid
+friend_047,Friend,Player gains a second safehouse,Two safehouses now. We're harder to knock down with two of these.,Reaction after second safehouse
+friend_048,Friend,Closing check-in — end of a session arc,We've come a long way from where this started. Don't forget that.,Story tone line — periodic reflection
+friend_049,Friend,Warning about gang member cap,We're at the limit. Can't bring anyone else in until we lose someone or expand.,Member cap notification
+friend_050,Friend,After player reaches full map control,It's all ours. Every district. I didn't think we'd actually get here.,Story reaction — full map control
+rival_iron_001,Rival: Iron Wolves,Player approaches Iron Wolves turf without permission,Wrong street. Turn around while you can still walk.,Turf trespass warning
+rival_iron_002,Rival: Iron Wolves,Turf war triggered by player against Iron Wolves,You really want to do this? Fine. Don't cry about it after.,Pre-turf-war taunt
+rival_iron_003,Rival: Iron Wolves,Iron Wolves turf war taunt mid-fight,You're going to lose everything you walked in with.,Turf war mid-fight line
+rival_iron_004,Rival: Iron Wolves,Player wins turf war against Iron Wolves,This isn't over. We'll take it back.,Post-turf-war loss — rival threatens return
+rival_iron_005,Rival: Iron Wolves,Iron Wolves wins turf war,Pack it up. This spot's ours now.,Post-turf-war win — rival gloats
+rival_iron_006,Rival: Iron Wolves,Iron Wolves ambush setup line,We know the route you use. We've been waiting.,Ambush activation line
+rival_iron_007,Rival: Iron Wolves,Player walks into Iron Wolves ambush,Nowhere to go. Pay up or bleed.,Ambush confrontation line
+rival_iron_008,Rival: Iron Wolves,Player pays off Iron Wolves in ambush,Smart. Next time stay off our routes.,Ambush — player pays off; rival dismisses
+rival_iron_009,Rival: Iron Wolves,Player fights out of Iron Wolves ambush,You'll regret that.,Ambush — player fights back
+rival_iron_010,Rival: Iron Wolves,Iron Wolves diplomatic opening,We're not interested in war. But we're also not interested in being walked over.,Diplomacy opening line
+rival_iron_011,Rival: Iron Wolves,Iron Wolves rejects player's truce offer,A truce only works when both sides mean it. We'll pass.,Diplomacy — truce rejected
+rival_iron_012,Rival: Iron Wolves,Iron Wolves accepts player's truce offer,Alright. A truce. Don't make us regret it.,Diplomacy — truce accepted
+rival_iron_013,Rival: Iron Wolves,Iron Wolves discovers player's backdoor deal,We heard what you did. You went behind our backs. That's done now.,Retaliation trigger — backdoor exposed
+rival_iron_014,Rival: Iron Wolves,Iron Wolves retaliates after backdoor deal exposed,You made your choice. Now deal with the consequences.,Retaliation line after backdoor exposure
+rival_iron_015,Rival: Iron Wolves,Iron Wolves random patrol encounter,Just passing through? Right. Keep moving.,Random encounter on turf border
+rival_viper_001,Rival: Neon Vipers,Player approaches Neon Vipers turf,You're out of your area. That's a problem for you.,Turf trespass warning
+rival_viper_002,Rival: Neon Vipers,Turf war triggered against Neon Vipers,Big mistake. We've held this district longer than you've been around.,Pre-turf-war taunt
+rival_viper_003,Rival: Neon Vipers,Neon Vipers turf war mid-fight,You're slipping. Keep this up and you've got nothing left.,Turf war mid-fight line
+rival_viper_004,Rival: Neon Vipers,Player wins turf war against Neon Vipers,Take it then. We'll come back for it.,Post-turf-war loss — threat
+rival_viper_005,Rival: Neon Vipers,Neon Vipers wins turf war,That's what happens when you pick a fight you can't finish.,Post-turf-war win — gloat
+rival_viper_006,Rival: Neon Vipers,Neon Vipers ambush warning (tip from ally),Word is the Vipers are setting something up. Be careful tonight.,Ambush warning — via ally or tip line
+rival_viper_007,Rival: Neon Vipers,Neon Vipers spring the ambush,Caught you. Funny how that works.,Ambush activation taunt
+rival_viper_008,Rival: Neon Vipers,Player avoids Neon Vipers ambush,Smart. But we'll find you again.,Ambush — player avoids; rival acknowledgement
+rival_viper_009,Rival: Neon Vipers,Neon Vipers diplomatic opening,We're practical people. There's a deal to be made here if you're not an idiot.,Diplomacy opening
+rival_viper_010,Rival: Neon Vipers,Neon Vipers proposes territory split,We take the east. You take the west. No overlap. Clean.,Diplomacy — territory split offer; branch prompt
+rival_viper_011,Rival: Neon Vipers,Player accepts Neon Vipers territory split,Good. Keep your people on your side and we won't have problems.,choice_id=split_1_a; response to Accept split
+rival_viper_012,Rival: Neon Vipers,Player rejects Neon Vipers territory split,Your call. Don't come back when you need help.,choice_id=split_1_b; response to Reject split
+rival_viper_013,Rival: Neon Vipers,Neon Vipers discovers backdoor deal,Someone talked. We know what you've been doing behind closed doors.,Backdoor exposure discovery line
+rival_viper_014,Rival: Neon Vipers,Neon Vipers retaliates — hits a spot,That spot you were so proud of? Not anymore.,Retaliation after backdoor exposed — specific action
+rival_viper_015,Rival: Neon Vipers,Neon Vipers random street encounter,Look who it is. Keep walking.,Random street encounter
+rival_dust_001,Rival: Dust Kings,Player approaches Dust Kings territory,End of the line for you if you take one more step.,Turf trespass warning
+rival_dust_002,Rival: Dust Kings,Turf war triggered against Dust Kings,We've got more people than you. Think about that.,Pre-turf-war intimidation
+rival_dust_003,Rival: Dust Kings,Dust Kings turf war mid-fight,Hold the line. Don't let them through.,Internal turf war command line; audible to player
+rival_dust_004,Rival: Dust Kings,Player wins turf war against Dust Kings,You got lucky. That's all.,Post-turf-war loss — dismissal
+rival_dust_005,Rival: Dust Kings,Dust Kings ambush — player caught,Nothing personal. This is just business.,Ambush confrontation line
+rival_dust_006,Rival: Dust Kings,Dust Kings diplomatic opening,We don't want your whole operation. Just what's ours. Let's settle this.,Diplomacy opening — reasonable tone
+rival_dust_007,Rival: Dust Kings,Dust Kings accepts player alliance offer,An alliance. Alright. We move together on the east side. Don't cross us.,Diplomacy — alliance accepted
+rival_dust_008,Rival: Dust Kings,Dust Kings rejects player alliance offer,We work alone. That's not changing.,Diplomacy — alliance rejected
+rival_dust_009,Rival: Dust Kings,Dust Kings discovers backdoor deal,We found out what you did. You played us. That ends now.,Backdoor exposure — discovery line
+rival_dust_010,Rival: Dust Kings,Dust Kings retaliates after backdoor exposure,You want to play games? So do we.,Retaliation after backdoor exposure
+event_raid_001,System: Police,Police raid random event — alert fires,Officers moving on the area. Get clear or get caught.,Police raid alert; narrator/radio voice
+event_raid_002,System: Police,Police raid — player warned by tip,Heard chatter. Heat's coming tonight. Lie low.,Tip-off before police raid
+event_raid_003,Friend,Police raid — friend reacts when player is in danger,Get out of there. Right now. Don't argue.,Friend line during active raid
+event_raid_004,Friend,Police raid — reaction after player escapes,That was close. We need a cleaner setup. No more sloppy runs.,Post-raid escape reaction
+event_raid_005,Friend,Police raid — reaction after player is caught,They got you. We'll figure out what this costs us.,Post-raid caught reaction
+event_raid_006,Friend,Police raid — reaction after gang loses a spot,We lost the spot in the sweep. It happens. We rebuild.,Post-raid loss of turf reaction
+event_raid_007,System: Police,Police raid — heat dies down,Area's clear. Whatever they were looking for they didn't find it here.,End-of-raid all-clear; narrator/radio
+event_raid_008,Friend,Post-raid advice,Next time we move product we move it smarter. Smaller runs more often.,Post-raid operational advice
+event_tipoff_001,Friend,Rival tip-off event — friend delivers intel,Someone dropped a name. One of our spots is about to get hit.,Rival tip-off incoming event
+event_tipoff_002,Friend,Rival tip-off — player must decide action,We've got time to pull out or dig in. Your call.,Branch prompt for tip-off response
+event_tipoff_003,Friend,Rival tip-off — player chose to pull out,Smart. We'll set up somewhere else and hit back when they're not ready.,choice_id=tipoff_1_a; response to Pull Out
+event_tipoff_004,Friend,Rival tip-off — player chose to defend,Then we hold it. Everyone stays at the spot and we fight if they come.,choice_id=tipoff_1_b; response to Defend
+event_tipoff_005,Friend,After tip-off event resolved — spot held,Held the spot. They thought we weren't ready. We were.,Post-tip-off defend success
+event_tipoff_006,Friend,After tip-off event resolved — spot lost despite defense,We held as long as we could. Time to rethink our coverage.,Post-tip-off defend failure
+event_tipoff_007,Friend,After tip-off — rival source identified,Found out who gave us the tip. Keep them close — they're useful.,Post-tip-off intel on source
+event_tipoff_008,Friend,After tip-off — fake tip revealed,That tip was a fake. They wanted us to move. Watch for the real hit.,Post-tip-off false info revealed
+event_shortage_001,Friend,Supply shortage event begins,Product's drying up. Someone upstream got cut off. We're going to feel this.,Supply shortage event trigger
+event_shortage_002,Friend,Supply shortage — advising on priorities,We can't cover every spot right now. Pick the ones that matter most and hold those.,Advice during shortage
+event_shortage_003,Friend,Supply shortage — player considers rationing,If we ration it right we can keep the main spots running until supply opens back up.,Rationing option advice
+event_shortage_004,Friend,Supply shortage — rival taking advantage,The Kings are moving on spots while we're thin. They know we're low.,Rival opportunism during shortage
+event_shortage_005,Friend,Supply shortage — alternative source,I might know someone who can get us something. It won't be cheap.,Alternative supply option; branch prompt
+event_shortage_006,Friend,Supply shortage — player takes alternative source,Good. It costs us but it keeps us running. Worth it.,choice_id=shortage_1_a; response to Take alternative source
+event_shortage_007,Friend,Supply shortage — player waits out shortage,Your call. We hold on what we've got and wait it out. It's a risk.,choice_id=shortage_1_b; response to Wait it out
+event_shortage_008,Friend,Supply shortage ends,Supply's back. Time to restock everything and push hard while we can.,Supply shortage ends
+event_shortage_009,Friend,After shortage — relationship with supplier,That supplier came through when it counted. Worth keeping that door open.,Post-shortage relationship note
+event_shortage_010,Friend,Reflection after surviving a shortage,We made it through thin times before. This is no different.,Generic resilience line after shortage
+rival_iron_016,Rival: Iron Wolves,Iron Wolves reaction after losing multiple districts,You've taken too much. That stops here.,Escalation line after multiple Iron Wolves losses
+rival_viper_016,Rival: Neon Vipers,Neon Vipers reaction after their safehouse is raided,You hit our house. That was a mistake you won't get to repeat.,Retaliation trigger after Vipers safehouse raided
+event_raid_009,System: Police,Police raid — wider sweep hits multiple spots,Multiple locations hit. Pull everyone back and go dark until it's over.,Wide police sweep event line
+event_tipoff_009,Friend,Tip-off about a rival planning a hit on the player's safehouse,Our safehouse is on their list. We need to move assets or get ready for a fight.,Tip-off specifically about safehouse threat

@@ -1,0 +1,191 @@
+using System;
+using System.IO;
+using System.Text;
+using GangMod.Core;
+using GangMod.Patches;
+using GangMod.Systems;
+using GangMod.UI;
+using Il2CppScheduleOne.GameTime;
+using Il2CppScheduleOne.Money;
+using Il2CppScheduleOne.Persistence;
+using MelonLoader;
+using UnityEngine;
+
+[assembly: MelonInfo(typeof(GangMod.Plugin), "Schedule I Gang Mod", GangMod.Plugin.ModVersion, "Jordan")]
+[assembly: MelonGame("TVGS", "Schedule I")]
+
+namespace GangMod
+{
+    public class Plugin : MelonMod
+    {
+        public const string ModVersion = "0.1.0";
+
+        private readonly GangBoardWindow _board = new GangBoardWindow();
+        private readonly System.Random _rng = new System.Random();
+
+        private bool _wasGameLoaded;
+        private int _lastElapsedDays = -1;
+
+        public static string CurrentSaveId { get; private set; }
+
+        public override void OnInitializeMelon()
+        {
+            SafeRunner.Run("Plugin.OnInitializeMelon", () =>
+            {
+                string configPath = Path.Combine("UserData", "gangmod.json");
+                if (!File.Exists(configPath)) configPath = Path.Combine("Mods", "GangMod", "gangmod.json");
+                if (!File.Exists(configPath)) configPath = Path.Combine("GangMod", "gangmod.json");
+
+                GangConfig config = GangConfig.Load(configPath);
+                GangManager.Initialize(config);
+
+                CrashDump.FolderPath = Path.Combine("GangMod_CrashDumps");
+                CrashDump.StateSnapshot = () =>
+                {
+                    var player = GangManager.GetPlayerGang();
+                    return player == null
+                        ? "No player gang yet."
+                        : "Player gang: " + player.Name + ", members " + player.Members + ", cash " + player.Cash;
+                };
+
+                HarmonyInstance.PatchAll(typeof(Plugin).Assembly);
+                AutoUpdater.CheckForUpdateAsync(ModVersion);
+
+                MelonLogger.Msg("Schedule I Gang Mod v" + ModVersion + " loaded! Press F8 in-game to open the Gang Board.");
+            });
+        }
+
+        public override void OnUpdate()
+        {
+            SafeRunner.Run("Plugin.OnUpdate", () =>
+            {
+                if (Input.GetKeyDown(KeyCode.F8))
+                {
+                    _board.Toggle();
+                }
+                if (Input.GetKeyDown(KeyCode.F9))
+                {
+                    _board.ToggleMapOverlay();
+                }
+
+                bool isLoaded = false;
+                try
+                {
+                    isLoaded = LoadManager.Instance != null && LoadManager.Instance.IsGameLoaded;
+                }
+                catch
+                {
+                    isLoaded = false;
+                }
+
+                if (isLoaded && !_wasGameLoaded)
+                {
+                    OnGameLoaded();
+                }
+                else if (!isLoaded && _wasGameLoaded)
+                {
+                    OnGameUnloaded();
+                }
+                _wasGameLoaded = isLoaded;
+
+                if (!isLoaded) return;
+
+                // Check childhood friend unlock threshold against player's cash balance
+                if (!GangManager.IsUnlocked() && MoneyManager.Instance != null)
+                {
+                    float cash = MoneyManager.Instance.cashBalance;
+                    if (FriendUnlockPatch.CanOfferUnlock(cash))
+                    {
+                        FriendUnlockPatch.OnAccept();
+                        GangNotifications.Push(
+                            "Childhood Friend",
+                            "You hit $" + GangManager.Config.UnlockCashThreshold.ToString("0") + "! Gang Board unlocked — press F8 to found your gang.",
+                            NotificationKind.Good);
+                    }
+                }
+
+                // Watch in-game day progression
+                if (TimeManager.Instance != null)
+                {
+                    int elapsed = TimeManager.Instance.ElapsedDays;
+                    if (_lastElapsedDays < 0)
+                    {
+                        _lastElapsedDays = elapsed;
+                    }
+                    else if (elapsed > _lastElapsedDays)
+                    {
+                        int daysPassed = elapsed - _lastElapsedDays;
+                        _lastElapsedDays = elapsed;
+
+                        if (GangManager.GetPlayerGang() != null)
+                        {
+                            for (int i = 0; i < daysPassed; i++)
+                            {
+                                GangManager.AdvanceFullDay(_rng);
+                            }
+
+                            if (elapsed > 0 && elapsed % 7 == 0)
+                            {
+                                float rent = SafehousePatch.ChargeWeeklyRent();
+                                if (rent > 0f)
+                                {
+                                    GangNotifications.Push("Safehouse Rent", "Weekly rent processed: $" + rent.ToString("0"), NotificationKind.Info);
+                                }
+                            }
+
+                            MapOverlay.Refresh();
+                        }
+                    }
+                }
+            });
+        }
+
+        public override void OnGUI()
+        {
+            _board.Draw();
+        }
+
+        private void OnGameLoaded()
+        {
+            CurrentSaveId = ResolveSaveId();
+            SaveLoadPatch.LoadFor(CurrentSaveId);
+            _lastElapsedDays = TimeManager.Instance != null ? TimeManager.Instance.ElapsedDays : 0;
+            MapOverlay.Refresh();
+
+            if (GangManager.GetPlayerGang() != null)
+            {
+                GangNotifications.Push("Gang Loaded", GangManager.GetPlayerGang().Name + " ready. Press F8 for Gang Board.", NotificationKind.Info);
+            }
+        }
+
+        private void OnGameUnloaded()
+        {
+            CurrentSaveId = null;
+            _lastElapsedDays = -1;
+            GangNotifications.Clear();
+        }
+
+        private static string ResolveSaveId()
+        {
+            try
+            {
+                var info = LoadManager.Instance != null ? LoadManager.Instance.ActiveSaveInfo : null;
+                if (info != null)
+                {
+                    string raw = "slot" + info.SaveSlotNumber + "_" + (info.OrganisationName ?? "save");
+                    var sb = new StringBuilder(raw.Length);
+                    foreach (char c in raw)
+                    {
+                        sb.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
+                    }
+                    return sb.ToString();
+                }
+            }
+            catch
+            {
+                // Fall back to default save id
+            }
+            return "default";
+        }
+    }
+}

@@ -1,0 +1,28 @@
+{
+  "unlockCashThreshold": 200,
+  "rivalGangCount": 3,
+  "membersCap": 30,
+  "raidFailure": {
+    "loseMembersChance": 0.4,
+    "loseCashChance": 0.4,
+    "loseTurfChance": 0.2
+  },
+  "turfWars": {
+    "scheduledEveryDays": 3,
+    "randomChancePerDay": 0.15
+  },
+  "ambush": {
+    "chancePerTrip": 0.05,
+    "avoidChance": 0.3
+  },
+  "backdoorDeal": {
+    "exposureChance": 0.25,
+    "exposedBy": "rival"
+  },
+  "randomEvents": {
+    "chancePerDay": 0.2
+  },
+  "safehouse": {
+    "defenseBonus": 0.15
+  }
+}

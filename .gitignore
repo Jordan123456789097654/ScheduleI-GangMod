@@ -1,0 +1,11 @@
+bin/
+obj/
+lib/
+dist/
+installer/bin/
+installer/obj/
+*.user
+*.suo
+.vs/
+GangMod_Saves/
+GangMod_CrashDumps/
