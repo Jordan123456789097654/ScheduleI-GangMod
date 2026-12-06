@@ -1,5 +1,7 @@
 {
   "version": "0.1.0",
+  "changelog": "Initial release: Gang Board (F8), Territory Map (F9), Member Roles, Police Heat & Bribes, Rival AI, Tamper Protection, and 9 Community Addons.",
   "downloadUrl": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest/download/GangMod.dll",
+  "installerUrl": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest/download/ScheduleI-GangMod-Installer.exe",
   "releasePage": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest"
 }

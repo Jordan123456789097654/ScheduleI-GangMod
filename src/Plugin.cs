@@ -38,6 +38,7 @@ namespace GangMod
 
                 GangConfig config = GangConfig.Load(configPath);
                 GangManager.Initialize(config);
+                GangKeybinds.Load();
 
                 CrashDump.FolderPath = Path.Combine("GangMod_CrashDumps");
                 CrashDump.StateSnapshot = () =>
@@ -80,11 +81,11 @@ namespace GangMod
             if (IntegrityGuard.TamperDetected) return;
             SafeRunner.Run("Plugin.OnUpdate", () =>
             {
-                if (Input.GetKeyDown(KeyCode.F8))
+                if (Input.GetKeyDown(GangKeybinds.GangBoard))
                 {
                     _board.Toggle();
                 }
-                if (Input.GetKeyDown(KeyCode.F9))
+                if (Input.GetKeyDown(GangKeybinds.TerritoryMap))
                 {
                     _board.ToggleMapOverlay();
                 }

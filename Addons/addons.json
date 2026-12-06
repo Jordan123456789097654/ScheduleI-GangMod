@@ -24,6 +24,22 @@
     "description": "Press F7 to fast-forward all Pots, Drying Racks, and Mixing Stations in one click."
   },
   {
+    "name": "Custom Keybinds Config",
+    "file": "KeybindsConfigAddon.dll",
+    "category": "Utility",
+    "version": "1.0.0",
+    "author": "Jordan",
+    "description": "Press F11 to rebind F8 (Gang Board), F9 (Territory Map), F5 (Mod Menu), and F10 (Lay Low) via UserData\\gangmod_keys.json."
+  },
+  {
+    "name": "Cartel & Gang War Spawner",
+    "file": "WarEventsAddon.dll",
+    "category": "Combat",
+    "version": "1.0.0",
+    "author": "Jordan",
+    "description": "Press F12 to trigger a 3-wave Cartel & Gang War shootout in the world."
+  },
+  {
     "name": "Rich Gang Events Pack",
     "file": "GangEventsPack.dll",
     "category": "Gang Gameplay",

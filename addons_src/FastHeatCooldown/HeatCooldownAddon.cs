@@ -23,7 +23,7 @@ namespace FastHeatCooldown
         {
             SafeRunner.Run("FastHeatCooldown.OnUpdate", () =>
             {
-                if (Input.GetKeyDown(KeyCode.F10))
+                if (Input.GetKeyDown(GangKeybinds.LayLow))
                 {
                     var player = GangManager.GetPlayerGang();
                     if (player == null) return;

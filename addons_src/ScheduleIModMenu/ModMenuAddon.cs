@@ -36,7 +36,7 @@ namespace ScheduleIModMenu
         {
             SafeRunner.Run("ScheduleIModMenu.OnUpdate", () =>
             {
-                if (Input.GetKeyDown(KeyCode.F5) || Input.GetKeyDown(KeyCode.Insert))
+                if (Input.GetKeyDown(GangKeybinds.ModMenu) || Input.GetKeyDown(KeyCode.Insert))
                 {
                     _open = !_open;
                 }

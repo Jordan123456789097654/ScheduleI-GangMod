@@ -33,10 +33,11 @@ namespace GangMod.Core
                         Version.TryParse(currentVersion, out var current) &&
                         remote > current)
                     {
+                        string changelog = doc.RootElement.TryGetProperty("changelog", out var cl) ? cl.GetString() : null;
                         MelonLogger.Msg("[AutoUpdater] New version available: v" + remoteStr + " (current: v" + currentVersion + "). Relaunch via Desktop shortcut to update.");
                         GangNotifications.Push(
                             "Update Available (v" + remoteStr + ")",
-                            "Relaunch via the Desktop shortcut to auto-update GangMod.",
+                            string.IsNullOrEmpty(changelog) ? "Relaunch via Desktop shortcut to auto-update." : changelog,
                             NotificationKind.Info);
                     }
                 }

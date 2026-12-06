@@ -45,38 +45,105 @@ namespace GangModInstaller
 
         private static async Task RunPreLaunchUpdateAsync(string gameDir)
         {
+            var updates = new List<string>();
             try
             {
                 if (!string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir))
                 {
-                    string modConfigDir = Path.Combine(gameDir, "Mods", "GangMod");
+                    string modsDir = Path.Combine(gameDir, "Mods");
+                    string modConfigDir = Path.Combine(modsDir, "GangMod");
                     string verFile = Path.Combine(modConfigDir, "installed_version.txt");
                     string currentVer = File.Exists(verFile) ? File.ReadAllText(verFile).Trim() : BundledVersion;
 
-                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("ScheduleI-GangMod-Launcher/" + currentVer);
-                    string json = await http.GetStringAsync(VersionJsonUrl);
 
-                    using var doc = JsonDocument.Parse(json);
-                    string remoteVer = doc.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
-                    string downloadUrl = doc.RootElement.TryGetProperty("downloadUrl", out var u) ? u.GetString() : null;
-
-                    if (!string.IsNullOrEmpty(remoteVer) &&
-                        !string.IsNullOrEmpty(downloadUrl) &&
-                        Version.TryParse(remoteVer, out var remote) &&
-                        Version.TryParse(currentVer, out var current) &&
-                        remote > current)
+                    // 1. Check core GangMod.dll update
+                    try
                     {
-                        byte[] bytes = await http.GetByteArrayAsync(downloadUrl);
-                        if (bytes.Length > 1024)
+                        string json = await http.GetStringAsync(VersionJsonUrl);
+                        using var doc = JsonDocument.Parse(json);
+                        string remoteVer = doc.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
+                        string downloadUrl = doc.RootElement.TryGetProperty("downloadUrl", out var u) ? u.GetString() : null;
+                        string changelog = doc.RootElement.TryGetProperty("changelog", out var cl) ? cl.GetString() : null;
+
+                        if (!string.IsNullOrEmpty(remoteVer) &&
+                            !string.IsNullOrEmpty(downloadUrl) &&
+                            Version.TryParse(remoteVer, out var remote) &&
+                            Version.TryParse(currentVer, out var current) &&
+                            remote > current)
                         {
-                            string dllPath = Path.Combine(gameDir, "Mods", "GangMod.dll");
-                            Directory.CreateDirectory(Path.Combine(gameDir, "Mods"));
-                            File.WriteAllBytes(dllPath, bytes);
-                            Directory.CreateDirectory(modConfigDir);
-                            File.WriteAllText(verFile, remoteVer);
-                            WizardForm.WriteIntegrityManifest(gameDir);
+                            byte[] bytes = await http.GetByteArrayAsync(downloadUrl);
+                            if (bytes.Length > 1024)
+                            {
+                                string dllPath = Path.Combine(modsDir, "GangMod.dll");
+                                Directory.CreateDirectory(modsDir);
+                                if (File.Exists(dllPath))
+                                    File.Copy(dllPath, dllPath + ".bak", overwrite: true);
+                                File.WriteAllBytes(dllPath, bytes);
+                                Directory.CreateDirectory(modConfigDir);
+                                File.WriteAllText(verFile, remoteVer);
+                                updates.Add("GangMod updated: v" + currentVer + " -> v" + remoteVer +
+                                            (string.IsNullOrEmpty(changelog) ? "" : "\n  Changelog: " + changelog));
+                            }
                         }
+                    }
+                    catch { }
+
+                    // 2. Check installed Community Addons against Addons/addons.json
+                    try
+                    {
+                        string addonVerFile = Path.Combine(modConfigDir, "addon_versions.json");
+                        var localAddonVers = File.Exists(addonVerFile)
+                            ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(addonVerFile)) ?? new Dictionary<string, string>()
+                            : new Dictionary<string, string>();
+
+                        string addonsJson = await http.GetStringAsync(AddonsJsonUrl);
+                        using var adoc = JsonDocument.Parse(addonsJson);
+                        if (adoc.RootElement.ValueKind == JsonValueKind.Array)
+                        {
+                            bool changed = false;
+                            foreach (var item in adoc.RootElement.EnumerateArray())
+                            {
+                                string file = item.TryGetProperty("file", out var f) ? f.GetString() : null;
+                                string ver = item.TryGetProperty("version", out var v) ? v.GetString() : null;
+                                if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(ver)) continue;
+
+                                string installedPath = Path.Combine(modsDir, file);
+                                if (!File.Exists(installedPath)) continue;
+
+                                string curAddonVer = localAddonVers.TryGetValue(file, out var lv) ? lv : "0.0.0";
+                                if (Version.TryParse(ver, out var rVer) &&
+                                    Version.TryParse(curAddonVer, out var lVer) &&
+                                    rVer > lVer)
+                                {
+                                    byte[] abytes = await http.GetByteArrayAsync(AddonsRawBaseUrl + Uri.EscapeDataString(file));
+                                    if (abytes.Length > 512)
+                                    {
+                                        File.WriteAllBytes(installedPath, abytes);
+                                        localAddonVers[file] = ver;
+                                        changed = true;
+                                        updates.Add("Addon updated: " + file + " -> v" + ver);
+                                    }
+                                }
+                            }
+                            if (changed)
+                            {
+                                Directory.CreateDirectory(modConfigDir);
+                                File.WriteAllText(addonVerFile, JsonSerializer.Serialize(localAddonVers, new JsonSerializerOptions { WriteIndented = true }));
+                            }
+                        }
+                    }
+                    catch { }
+
+                    if (updates.Count > 0)
+                    {
+                        WizardForm.WriteIntegrityManifest(gameDir);
+                        MessageBox.Show(
+                            string.Join("\n\n", updates),
+                            "Schedule I Gang Mod — Updated",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
                     }
                 }
             }
@@ -146,6 +213,7 @@ namespace GangModInstaller
         private RadioButton _rbInstall;
         private RadioButton _rbRestore;
         private RadioButton _rbUninstall;
+        private CheckBox _chkRemoveMelonLoader;
 
         // Step 1: Terms of Service & Credits
         private CheckBox _chkAcceptTerms;
@@ -290,6 +358,41 @@ namespace GangModInstaller
             Controls.Add(_headerPanel);
 
             ShowStep(0);
+            _ = CheckInstallerSelfUpdateAsync();
+        }
+
+        private async Task CheckInstallerSelfUpdateAsync()
+        {
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("ScheduleI-GangMod-Installer/" + Program.BundledVersion);
+                string json = await http.GetStringAsync(Program.VersionJsonUrl);
+                using var doc = JsonDocument.Parse(json);
+                string remoteVer = doc.RootElement.TryGetProperty("version", out var v) ? v.GetString() : null;
+                string instUrl = doc.RootElement.TryGetProperty("installerUrl", out var iu) ? iu.GetString() : null;
+                string changelog = doc.RootElement.TryGetProperty("changelog", out var cl) ? cl.GetString() : null;
+
+                if (!string.IsNullOrEmpty(remoteVer) &&
+                    Version.TryParse(remoteVer, out var rVer) &&
+                    Version.TryParse(Program.BundledVersion, out var lVer) &&
+                    rVer > lVer && !string.IsNullOrEmpty(instUrl))
+                {
+                    var res = MessageBox.Show(
+                        this,
+                        "A newer installer version (v" + remoteVer + ") is available!\n\n" +
+                        (string.IsNullOrEmpty(changelog) ? "" : "Changelog: " + changelog + "\n\n") +
+                        "Open download in your browser?",
+                        "Installer Update Available",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Information);
+                    if (res == DialogResult.Yes)
+                    {
+                        Process.Start(new ProcessStartInfo { FileName = instUrl, UseShellExecute = true });
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ShowStep(int step)
@@ -363,14 +466,35 @@ namespace GangModInstaller
                 Text = "Uninstall Schedule I Gang Mod (removes GangMod.dll, launcher, and shortcut)"
             };
 
-            _rbInstall.CheckedChanged += (_, _) => { if (_rbInstall.Checked) _mode = SetupMode.InstallOrUpdate; };
-            _rbRestore.CheckedChanged += (_, _) => { if (_rbRestore.Checked) _mode = SetupMode.RestoreBackup; };
-            _rbUninstall.CheckedChanged += (_, _) => { if (_rbUninstall.Checked) _mode = SetupMode.Uninstall; };
+            _chkRemoveMelonLoader = new CheckBox
+            {
+                Left = 50,
+                Top = 234,
+                Width = 500,
+                Height = 22,
+                Enabled = _mode == SetupMode.Uninstall,
+                Checked = false,
+                Text = "Also remove MelonLoader (version.dll + MelonLoader\\) for 100% stock game"
+            };
+
+            _rbInstall.CheckedChanged += (_, _) =>
+            {
+                if (_rbInstall.Checked) { _mode = SetupMode.InstallOrUpdate; _chkRemoveMelonLoader.Enabled = false; }
+            };
+            _rbRestore.CheckedChanged += (_, _) =>
+            {
+                if (_rbRestore.Checked) { _mode = SetupMode.RestoreBackup; _chkRemoveMelonLoader.Enabled = false; }
+            };
+            _rbUninstall.CheckedChanged += (_, _) =>
+            {
+                if (_rbUninstall.Checked) { _mode = SetupMode.Uninstall; _chkRemoveMelonLoader.Enabled = true; }
+            };
 
             _contentPanel.Controls.Add(lbl);
             _contentPanel.Controls.Add(_rbInstall);
             _contentPanel.Controls.Add(_rbRestore);
             _contentPanel.Controls.Add(_rbUninstall);
+            _contentPanel.Controls.Add(_chkRemoveMelonLoader);
 
             _backBtn.Enabled = false;
             _nextBtn.Enabled = true;
@@ -687,10 +811,23 @@ namespace GangModInstaller
                 Left = 392,
                 Top = 78,
                 Width = 170,
-                Height = 28,
+                Height = 24,
                 Text = "Uninstall Checked Addons"
             };
             btnUninstallAddons.Click += (_, _) => UninstallCheckedAddons();
+
+            string curGameDir = (_gameDirBox?.Text ?? "").Trim().Trim('"');
+            bool hasBak = File.Exists(Path.Combine(curGameDir, "Mods", "GangMod.dll.bak"));
+            var btnRollback = new Button
+            {
+                Left = 392,
+                Top = 104,
+                Width = 170,
+                Height = 24,
+                Enabled = hasBak,
+                Text = "Rollback GangMod.dll"
+            };
+            btnRollback.Click += (_, _) => RollbackGangMod(curGameDir, btnRollback);
 
             var addonsLbl = new Label
             {
@@ -757,6 +894,7 @@ namespace GangModInstaller
             _contentPanel.Controls.Add(_btnInstallDotNet6);
             _contentPanel.Controls.Add(btnConfig);
             _contentPanel.Controls.Add(btnUninstallAddons);
+            _contentPanel.Controls.Add(btnRollback);
             _contentPanel.Controls.Add(addonsLbl);
             _contentPanel.Controls.Add(refreshBtn);
             _contentPanel.Controls.Add(_addonsList);
@@ -811,6 +949,21 @@ namespace GangModInstaller
                 _cfgWarChance = (float)nChance.Value;
                 _hasCustomConfig = true;
             }
+        }
+
+        private void RollbackGangMod(string gameDir, Button btn)
+        {
+            string dllPath = Path.Combine(gameDir, "Mods", "GangMod.dll");
+            string bakPath = dllPath + ".bak";
+            if (!File.Exists(bakPath))
+            {
+                MessageBox.Show(this, "No GangMod.dll.bak found to roll back.", "Rollback", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            File.Copy(bakPath, dllPath, overwrite: true);
+            WriteIntegrityManifest(gameDir);
+            btn.Enabled = false;
+            MessageBox.Show(this, "Restored previous GangMod.dll from GangMod.dll.bak.", "Rollback Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void UninstallCheckedAddons()
@@ -1145,7 +1298,17 @@ namespace GangModInstaller
                 Log("Removing Mods\\GangMod\\...");
                 string modDir = Path.Combine(gameDir, "Mods", "GangMod");
                 if (Directory.Exists(modDir)) Directory.Delete(modDir, recursive: true);
-                SetProgress(65);
+                SetProgress(55);
+
+                if (_chkRemoveMelonLoader != null && _chkRemoveMelonLoader.Checked)
+                {
+                    Log("Removing MelonLoader (version.dll + MelonLoader\\)...");
+                    string vDll = Path.Combine(gameDir, "version.dll");
+                    if (File.Exists(vDll)) File.Delete(vDll);
+                    string mlDir = Path.Combine(gameDir, "MelonLoader");
+                    if (Directory.Exists(mlDir)) Directory.Delete(mlDir, recursive: true);
+                }
+                SetProgress(75);
 
                 string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 foreach (string file in new[] { "Play Schedule I (Gang Mod).lnk", "Play Schedule I (Gang Mod).url" })
@@ -1305,6 +1468,12 @@ namespace GangModInstaller
                     using var http = new HttpClient();
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("ScheduleI-GangMod-Installer/1.0");
 
+                    string modConfigDir = Path.Combine(modsDir, "GangMod");
+                    string addonVerFile = Path.Combine(modConfigDir, "addon_versions.json");
+                    var addonVers = File.Exists(addonVerFile)
+                        ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(addonVerFile)) ?? new Dictionary<string, string>()
+                        : new Dictionary<string, string>();
+
                     foreach (var obj in _addonsList.CheckedItems)
                     {
                         if (obj is not AddonEntry addon) continue;
@@ -1322,8 +1491,11 @@ namespace GangModInstaller
                         {
                             File.WriteAllBytes(Path.Combine(modsDir, fileName), data);
                         }
+                        addonVers[fileName] = string.IsNullOrEmpty(addon.Version) ? "1.0.0" : addon.Version;
                         Log("Installed addon: " + fileName);
                     }
+                    Directory.CreateDirectory(modConfigDir);
+                    File.WriteAllText(addonVerFile, JsonSerializer.Serialize(addonVers, new JsonSerializerOptions { WriteIndented = true }));
                 }
                 SetProgress(85);
 
