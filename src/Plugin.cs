@@ -64,6 +64,11 @@ namespace GangMod
                 };
 
                 HarmonyInstance.PatchAll(typeof(Plugin).Assembly);
+                if (!IntegrityGuard.Verify())
+                {
+                    MelonLogger.Error("GangMod integrity verification failed. Reinstall via the official installer.");
+                    return;
+                }
                 AutoUpdater.CheckForUpdateAsync(ModVersion);
 
                 MelonLogger.Msg("Schedule I Gang Mod v" + ModVersion + " loaded! Press F8 in-game to open the Gang Board.");
@@ -72,6 +77,7 @@ namespace GangMod
 
         public override void OnUpdate()
         {
+            if (IntegrityGuard.TamperDetected) return;
             SafeRunner.Run("Plugin.OnUpdate", () =>
             {
                 if (Input.GetKeyDown(KeyCode.F8))

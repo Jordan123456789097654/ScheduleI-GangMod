@@ -6,6 +6,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -19,6 +21,10 @@ namespace GangModInstaller
         public const string BundledVersion = "0.1.0";
         public const string VersionJsonUrl =
             "https://raw.githubusercontent.com/Jordan123456789097654/ScheduleI-GangMod/main/version.json";
+        public const string AddonsJsonUrl =
+            "https://raw.githubusercontent.com/Jordan123456789097654/ScheduleI-GangMod/main/Addons/addons.json";
+        public const string AddonsRawBaseUrl =
+            "https://raw.githubusercontent.com/Jordan123456789097654/ScheduleI-GangMod/main/Addons/";
         public const string AddonsApiUrl =
             "https://api.github.com/repos/Jordan123456789097654/ScheduleI-GangMod/contents/Addons";
 
@@ -64,10 +70,12 @@ namespace GangModInstaller
                         byte[] bytes = await http.GetByteArrayAsync(downloadUrl);
                         if (bytes.Length > 1024)
                         {
+                            string dllPath = Path.Combine(gameDir, "Mods", "GangMod.dll");
                             Directory.CreateDirectory(Path.Combine(gameDir, "Mods"));
-                            File.WriteAllBytes(Path.Combine(gameDir, "Mods", "GangMod.dll"), bytes);
+                            File.WriteAllBytes(dllPath, bytes);
                             Directory.CreateDirectory(modConfigDir);
                             File.WriteAllText(verFile, remoteVer);
+                            WizardForm.WriteIntegrityManifest(gameDir);
                         }
                     }
                 }
@@ -92,10 +100,28 @@ namespace GangModInstaller
     internal sealed class AddonEntry
     {
         public string Name;
+        public string File;
+        public string Category;
+        public string Version;
+        public string Author;
+        public string Description;
         public string DownloadUrl;
-        public long SizeBytes;
-        public override string ToString() =>
-            SizeBytes > 0 ? Name + " (" + Math.Max(1, SizeBytes / 1024) + " KB)" : Name;
+        public bool IsInstalled;
+
+        public override string ToString()
+        {
+            string cat = string.IsNullOrEmpty(Category) ? "" : "[" + Category + "] ";
+            string ver = string.IsNullOrEmpty(Version) ? "" : " v" + Version;
+            string inst = IsInstalled ? " [INSTALLED]" : "";
+            return cat + (Name ?? File) + ver + inst;
+        }
+    }
+
+    internal enum SetupMode
+    {
+        InstallOrUpdate,
+        RestoreBackup,
+        Uninstall
     }
 
     internal sealed class WizardForm : Form
@@ -105,7 +131,7 @@ namespace GangModInstaller
         private const string DotNet6DesktopUrl = "https://aka.ms/dotnet/6.0/windowsdesktop-runtime-win-x64.exe";
 
         private int _step;
-        private bool _uninstallMode;
+        private SetupMode _mode = SetupMode.InstallOrUpdate;
         private readonly Panel _headerPanel;
         private readonly Panel _sidebarPanel;
         private readonly Label[] _stepLabels = new Label[6];
@@ -118,26 +144,37 @@ namespace GangModInstaller
 
         // Step 0: Mode
         private RadioButton _rbInstall;
+        private RadioButton _rbRestore;
         private RadioButton _rbUninstall;
 
         // Step 1: Terms of Service & Credits
         private CheckBox _chkAcceptTerms;
 
-        // Step 2: Game folder
+        // Step 2: Game folder (and backup folder in Restore mode)
         private TextBox _gameDirBox;
         private Label _detectStatusLabel;
+        private TextBox _backupDirBox;
 
-        // Step 3: Options & Addons
+        // Step 3: Options, Config & Addons
         private CheckBox _chkMelonLoader;
         private CheckBox _chkGangMod;
         private CheckBox _chkDesktopShortcut;
         private CheckBox _chkBackupSaves;
         private CheckBox _chkBackupGame;
         private CheckedListBox _addonsList;
+        private Label _addonDescLabel;
         private Label _addonsStatus;
         private Button _btnInstallDotNet6;
 
-        // Step 4: Installing / Uninstalling
+        // Custom config values from Config Editor
+        private float _cfgUnlockCash = 200f;
+        private int _cfgRivals = 3;
+        private int _cfgMembersCap = 30;
+        private int _cfgWarEveryDays = 3;
+        private float _cfgWarChance = 0.15f;
+        private bool _hasCustomConfig;
+
+        // Step 4: Progress
         private ProgressBar _progressBar;
         private TextBox _logBox;
 
@@ -150,7 +187,7 @@ namespace GangModInstaller
         public WizardForm()
         {
             Text = "Schedule I Gang Mod Setup";
-            Size = new Size(740, 480);
+            Size = new Size(760, 500);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -166,7 +203,7 @@ namespace GangModInstaller
             {
                 Left = 20,
                 Top = 12,
-                Width = 680,
+                Width = 700,
                 Height = 26,
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold)
@@ -175,7 +212,7 @@ namespace GangModInstaller
             {
                 Left = 20,
                 Top = 38,
-                Width = 680,
+                Width = 700,
                 Height = 20,
                 ForeColor = Color.FromArgb(190, 205, 220)
             };
@@ -185,7 +222,7 @@ namespace GangModInstaller
             _sidebarPanel = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 165,
+                Width = 170,
                 BackColor = Color.FromArgb(32, 44, 62),
                 Padding = new Padding(12, 18, 8, 12)
             };
@@ -195,7 +232,7 @@ namespace GangModInstaller
                 "2. Terms & Credits",
                 "3. Game Folder",
                 "4. Options & Addons",
-                "5. Installing",
+                "5. Progress",
                 "6. Finish"
             };
             for (int i = 0; i < stepNames.Length; i++)
@@ -204,7 +241,7 @@ namespace GangModInstaller
                 {
                     Left = 14,
                     Top = 22 + i * 32,
-                    Width = 142,
+                    Width = 146,
                     Height = 24,
                     Text = stepNames[i],
                     ForeColor = Color.FromArgb(165, 180, 200)
@@ -224,13 +261,13 @@ namespace GangModInstaller
                 Height = 1,
                 BackColor = SystemColors.ControlDark
             };
-            _backBtn = new Button { Text = "< Back", Width = 88, Height = 28, Left = 436, Top = 12 };
-            _nextBtn = new Button { Text = "Next >", Width = 88, Height = 28, Left = 532, Top = 12 };
-            _cancelBtn = new Button { Text = "Cancel", Width = 88, Height = 28, Left = 628, Top = 12 };
+            _backBtn = new Button { Text = "< Back", Width = 88, Height = 28, Left = 456, Top = 12 };
+            _nextBtn = new Button { Text = "Next >", Width = 88, Height = 28, Left = 552, Top = 12 };
+            _cancelBtn = new Button { Text = "Cancel", Width = 88, Height = 28, Left = 648, Top = 12 };
 
             _backBtn.Click += (_, _) =>
             {
-                if (_step == 4 && _uninstallMode) ShowStep(2);
+                if (_step == 4 && _mode != SetupMode.InstallOrUpdate) ShowStep(2);
                 else ShowStep(_step - 1);
             };
             _nextBtn.Click += OnNextClicked;
@@ -261,7 +298,9 @@ namespace GangModInstaller
             for (int i = 0; i < _stepLabels.Length; i++)
             {
                 bool active = i == step;
-                _stepLabels[i].ForeColor = active ? Color.FromArgb(110, 230, 140) : (i < step ? Color.White : Color.FromArgb(150, 165, 185));
+                _stepLabels[i].ForeColor = active
+                    ? Color.FromArgb(110, 230, 140)
+                    : (i < step ? Color.White : Color.FromArgb(150, 165, 185));
                 _stepLabels[i].Font = new Font("Segoe UI", 9.5f, active ? FontStyle.Bold : FontStyle.Regular);
             }
             _contentPanel.Controls.Clear();
@@ -280,45 +319,57 @@ namespace GangModInstaller
         private void BuildWelcomeStep()
         {
             _titleLabel.Text = "Welcome to Schedule I Gang Mod Setup";
-            _subtitleLabel.Text = "Version " + Program.BundledVersion + " — Installer, Updater & Uninstaller";
+            _subtitleLabel.Text = "Version " + Program.BundledVersion + " — Installer, Backup, Addon Manager & Uninstaller";
 
             var lbl = new Label
             {
                 Left = 22,
                 Top = 18,
-                Width = 535,
-                Height = 115,
+                Width = 540,
+                Height = 110,
                 Text =
-                    "This wizard installs, repairs, updates, or uninstalls the Schedule I Gang Mod.\r\n\r\n" +
+                    "This wizard installs, updates, restores, or uninstalls the Schedule I Gang Mod.\r\n\r\n" +
                     "Included features:\r\n" +
-                    "  • Gang Board (F8), Territory Map (F9), Member Roles, Police Heat & Bribes\r\n" +
-                    "  • Turf Wars, Ambushes, Backdoor Deals, Diplomacy, Safehouses, Side Quests, Rival AI\r\n" +
-                    "  • Community Addons browser & pre-launch GitHub auto-updater"
+                    "  • Gang Board (F8), Territory Map (F9), Member Roles, Heat & Bribes, Rival AI\r\n" +
+                    "  • Community Addons (GTA5-style Mod Menu, Vehicle Menu, Instant Grow/Mix, etc.)\r\n" +
+                    "  • Integrity / tamper protection, full backups, & pre-launch auto-updater"
             };
 
             _rbInstall = new RadioButton
             {
                 Left = 28,
-                Top = 150,
-                Width = 500,
+                Top = 142,
+                Width = 520,
                 Height = 24,
-                Checked = !_uninstallMode,
-                Text = "Install / Repair / Update Schedule I Gang Mod & MelonLoader"
+                Checked = _mode == SetupMode.InstallOrUpdate,
+                Text = "Install / Repair / Manage Addons & Config"
+            };
+            _rbRestore = new RadioButton
+            {
+                Left = 28,
+                Top = 174,
+                Width = 520,
+                Height = 24,
+                Checked = _mode == SetupMode.RestoreBackup,
+                Text = "Restore Schedule I & Saves from a Backup (ScheduleI_Backup_*)"
             };
             _rbUninstall = new RadioButton
             {
                 Left = 28,
-                Top = 182,
-                Width = 500,
+                Top = 206,
+                Width = 520,
                 Height = 24,
-                Checked = _uninstallMode,
+                Checked = _mode == SetupMode.Uninstall,
                 Text = "Uninstall Schedule I Gang Mod (removes GangMod.dll, launcher, and shortcut)"
             };
-            _rbInstall.CheckedChanged += (_, _) => _uninstallMode = _rbUninstall.Checked;
-            _rbUninstall.CheckedChanged += (_, _) => _uninstallMode = _rbUninstall.Checked;
+
+            _rbInstall.CheckedChanged += (_, _) => { if (_rbInstall.Checked) _mode = SetupMode.InstallOrUpdate; };
+            _rbRestore.CheckedChanged += (_, _) => { if (_rbRestore.Checked) _mode = SetupMode.RestoreBackup; };
+            _rbUninstall.CheckedChanged += (_, _) => { if (_rbUninstall.Checked) _mode = SetupMode.Uninstall; };
 
             _contentPanel.Controls.Add(lbl);
             _contentPanel.Controls.Add(_rbInstall);
+            _contentPanel.Controls.Add(_rbRestore);
             _contentPanel.Controls.Add(_rbUninstall);
 
             _backBtn.Enabled = false;
@@ -336,8 +387,8 @@ namespace GangModInstaller
             {
                 Left = 22,
                 Top = 14,
-                Width = 535,
-                Height = 220,
+                Width = 540,
+                Height = 230,
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
@@ -354,38 +405,37 @@ namespace GangModInstaller
                     "This Software is licensed, not sold, for personal, non-commercial\r\n" +
                     "entertainment use with a legitimately owned copy of Schedule I.\r\n" +
                     "You may share the official installer with friends for private play.\r\n\r\n" +
-                    "2. RESTRICTIONS & PROHIBITED CONDUCT\r\n" +
+                    "2. RESTRICTIONS & ANTI-TAMPER POLICY\r\n" +
                     "--------------------------------------------------------------------\r\n" +
                     "You may NOT:\r\n" +
                     "  a) Sell, rent, lease, or monetize this Software or any bundled\r\n" +
                     "     runtime/loader (MelonLoader, Harmony, Il2CppInterop).\r\n" +
-                    "  b) Re-upload or mirror modified/unmodified builds to third-party\r\n" +
-                    "     mod sites without explicit permission from the author.\r\n" +
+                    "  b) Tamper with, patch, or redistribute modified builds of\r\n" +
+                    "     GangMod.dll or official addons. IntegrityGuard verifies file\r\n" +
+                    "     hashes at startup against Mods\\GangMod\\integrity.json.\r\n" +
                     "  c) Remove or alter copyright, attribution, or license notices.\r\n" +
                     "  d) Use this Software in multiplayer lobbies without consent from\r\n" +
                     "     the host and participating players.\r\n\r\n" +
                     "3. COMMUNITY ADDONS DISCLAIMER\r\n" +
                     "--------------------------------------------------------------------\r\n" +
                     "Optional Community Addons listed in this installer are fetched from\r\n" +
-                    "the repository's Addons/ directory. Third-party addons are installed\r\n" +
-                    "at your own discretion and risk.\r\n\r\n" +
+                    "the repository's Addons/ directory and installed at your discretion.\r\n\r\n" +
                     "4. SAVE DATA, BACKUPS & GAME UPDATES\r\n" +
                     "--------------------------------------------------------------------\r\n" +
-                    "GangMod stores per-save gang state in GangMod_Saves\\ and error\r\n" +
-                    "diagnostics in GangMod_CrashDumps\\. You are solely responsible for\r\n" +
-                    "backing up your Schedule I saves before installing or updating.\r\n\r\n" +
+                    "GangMod stores per-save gang state in GangMod_Saves\\ and crash\r\n" +
+                    "diagnostics in GangMod_CrashDumps\\latest-crash.txt. Always keep\r\n" +
+                    "backups of your saves before installing or updating.\r\n\r\n" +
                     "5. DISCLAIMER OF WARRANTIES & LIMITATION OF LIABILITY\r\n" +
                     "--------------------------------------------------------------------\r\n" +
-                    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,\r\n" +
-                    "EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS\r\n" +
-                    "BE LIABLE FOR ANY DAMAGES, SAVE LOSS, OR CRASHES ARISING FROM USE.\r\n\r\n" +
+                    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND.\r\n" +
+                    "IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE FOR ANY\r\n" +
+                    "DAMAGES, SAVE LOSS, OR CRASHES ARISING FROM USE.\r\n\r\n" +
                     "6. TRADEMARKS & PRIVACY\r\n" +
                     "--------------------------------------------------------------------\r\n" +
                     "Schedule I is a trademark of TVGS. This mod is unofficial and not\r\n" +
-                    "affiliated with TVGS, Valve, or Steam. GangMod collects NO personal\r\n" +
-                    "data or telemetry; network requests are strictly limited to checking\r\n" +
-                    "GitHub (Jordan123456789097654/ScheduleI-GangMod) for updates/addons\r\n" +
-                    "and downloading MelonLoader / .NET 6 when requested.\r\n\r\n" +
+                    "affiliated with TVGS, Valve, or Steam. Network requests are strictly\r\n" +
+                    "limited to checking GitHub for updates/addons and downloading\r\n" +
+                    "MelonLoader or .NET 6 when requested.\r\n\r\n" +
                     "====================================================================\r\n" +
                     "   CREDITS & THIRD-PARTY OPEN SOURCE LICENSES\r\n" +
                     "====================================================================\r\n" +
@@ -399,8 +449,8 @@ namespace GangModInstaller
             _chkAcceptTerms = new CheckBox
             {
                 Left = 22,
-                Top = 244,
-                Width = 535,
+                Top = 254,
+                Width = 540,
                 Height = 24,
                 Checked = false,
                 Text = "I accept the Terms of Service and License Agreement"
@@ -418,7 +468,9 @@ namespace GangModInstaller
 
         private void BuildFolderStep()
         {
-            _titleLabel.Text = "Select Schedule I Game Folder";
+            _titleLabel.Text = _mode == SetupMode.RestoreBackup
+                ? "Select Schedule I & Backup Folders"
+                : "Select Schedule I Game Folder";
             _subtitleLabel.Text = "Choose the folder containing Schedule I.exe";
 
             string detected = _gameDirBox != null && !string.IsNullOrWhiteSpace(_gameDirBox.Text)
@@ -428,24 +480,24 @@ namespace GangModInstaller
             var prompt = new Label
             {
                 Left = 22,
-                Top = 24,
-                Width = 535,
-                Height = 24,
+                Top = 20,
+                Width = 540,
+                Height = 22,
                 Text = "Schedule I installation folder:"
             };
 
             _gameDirBox = new TextBox
             {
                 Left = 22,
-                Top = 52,
-                Width = 440,
+                Top = 46,
+                Width = 445,
                 Text = detected
             };
 
             var browseBtn = new Button
             {
-                Left = 470,
-                Top = 50,
+                Left = 475,
+                Top = 44,
                 Width = 86,
                 Height = 25,
                 Text = "Browse..."
@@ -464,21 +516,66 @@ namespace GangModInstaller
             _detectStatusLabel = new Label
             {
                 Left = 22,
-                Top = 90,
-                Width = 535,
-                Height = 45
+                Top = 80,
+                Width = 540,
+                Height = 36
             };
-
-            _gameDirBox.TextChanged += (_, _) => UpdateFolderStatus();
-            UpdateFolderStatus();
 
             _contentPanel.Controls.Add(prompt);
             _contentPanel.Controls.Add(_gameDirBox);
             _contentPanel.Controls.Add(browseBtn);
             _contentPanel.Controls.Add(_detectStatusLabel);
 
+            if (_mode == SetupMode.RestoreBackup)
+            {
+                var bLbl = new Label
+                {
+                    Left = 22,
+                    Top = 128,
+                    Width = 540,
+                    Height = 22,
+                    Text = "Backup folder to restore (ScheduleI_Backup_*):"
+                };
+
+                string latestBackup = FindLatestBackupFolder(detected);
+                _backupDirBox = new TextBox
+                {
+                    Left = 22,
+                    Top = 154,
+                    Width = 445,
+                    Text = latestBackup ?? ""
+                };
+
+                var bBtn = new Button
+                {
+                    Left = 475,
+                    Top = 152,
+                    Width = 86,
+                    Height = 25,
+                    Text = "Browse..."
+                };
+                bBtn.Click += (_, _) =>
+                {
+                    using var dlg = new FolderBrowserDialog
+                    {
+                        Description = "Select a ScheduleI_Backup_* folder",
+                        SelectedPath = Directory.Exists(_backupDirBox.Text) ? _backupDirBox.Text : ""
+                    };
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                        _backupDirBox.Text = dlg.SelectedPath;
+                };
+
+                _backupDirBox.TextChanged += (_, _) => UpdateFolderStatus();
+                _contentPanel.Controls.Add(bLbl);
+                _contentPanel.Controls.Add(_backupDirBox);
+                _contentPanel.Controls.Add(bBtn);
+            }
+
+            _gameDirBox.TextChanged += (_, _) => UpdateFolderStatus();
+            UpdateFolderStatus();
+
             _backBtn.Enabled = true;
-            _nextBtn.Text = _uninstallMode ? "Uninstall" : "Next >";
+            _nextBtn.Text = _mode == SetupMode.Uninstall ? "Uninstall" : (_mode == SetupMode.RestoreBackup ? "Restore" : "Next >");
             _cancelBtn.Enabled = true;
         }
 
@@ -486,6 +583,21 @@ namespace GangModInstaller
         {
             string dir = (_gameDirBox.Text ?? "").Trim().Trim('"');
             bool valid = Directory.Exists(dir) && File.Exists(Path.Combine(dir, "Schedule I.exe"));
+
+            if (_mode == SetupMode.RestoreBackup && _backupDirBox != null)
+            {
+                string bDir = (_backupDirBox.Text ?? "").Trim().Trim('"');
+                bool bValid = Directory.Exists(bDir) &&
+                              (Directory.Exists(Path.Combine(bDir, "GameFiles")) ||
+                               Directory.Exists(Path.Combine(bDir, "ScheduleI_Saves")));
+                _detectStatusLabel.ForeColor = (valid && bValid) ? Color.DarkGreen : Color.DarkRed;
+                _detectStatusLabel.Text = !valid
+                    ? "Schedule I.exe was not found in the game folder."
+                    : (!bValid ? "Select a valid ScheduleI_Backup_* folder." : "Ready to restore backup.");
+                _nextBtn.Enabled = valid && bValid;
+                return;
+            }
+
             _detectStatusLabel.ForeColor = valid ? Color.DarkGreen : Color.DarkRed;
             _detectStatusLabel.Text = valid
                 ? "Schedule I.exe found! Ready to proceed."
@@ -495,15 +607,15 @@ namespace GangModInstaller
 
         private void BuildOptionsAndAddonsStep()
         {
-            _titleLabel.Text = "Components, .NET 6 & Community Addons";
-            _subtitleLabel.Text = "Customize your installation";
+            _titleLabel.Text = "Options, Config & Community Addons";
+            _subtitleLabel.Text = "Customize installation, tweak gangmod.json, and manage addons";
 
             _chkMelonLoader = new CheckBox
             {
                 Left = 22,
-                Top = 10,
+                Top = 8,
                 Width = 340,
-                Height = 22,
+                Height = 20,
                 Checked = true,
                 Text = "Install / Repair MelonLoader " + MelonLoaderVersion
             };
@@ -511,9 +623,9 @@ namespace GangModInstaller
             _chkGangMod = new CheckBox
             {
                 Left = 22,
-                Top = 36,
+                Top = 32,
                 Width = 340,
-                Height = 22,
+                Height = 20,
                 Checked = true,
                 Text = "Install / Update GangMod.dll & config"
             };
@@ -521,9 +633,9 @@ namespace GangModInstaller
             _chkDesktopShortcut = new CheckBox
             {
                 Left = 22,
-                Top = 62,
+                Top = 56,
                 Width = 360,
-                Height = 22,
+                Height = 20,
                 Checked = true,
                 Text = "Create Desktop shortcut (auto-updates & launches)"
             };
@@ -531,9 +643,9 @@ namespace GangModInstaller
             _chkBackupSaves = new CheckBox
             {
                 Left = 22,
-                Top = 88,
+                Top = 80,
                 Width = 360,
-                Height = 22,
+                Height = 20,
                 Checked = true,
                 Text = "Back up GangMod_Saves before updating"
             };
@@ -541,9 +653,9 @@ namespace GangModInstaller
             _chkBackupGame = new CheckBox
             {
                 Left = 22,
-                Top = 114,
-                Width = 420,
-                Height = 22,
+                Top = 104,
+                Width = 360,
+                Height = 20,
                 Checked = false,
                 Text = "Back up current Schedule I files & game saves"
             };
@@ -551,30 +663,50 @@ namespace GangModInstaller
             bool hasNet6 = HasDotNet6Runtime();
             _btnInstallDotNet6 = new Button
             {
-                Left = 390,
-                Top = 14,
-                Width = 165,
-                Height = 32,
+                Left = 392,
+                Top = 10,
+                Width = 170,
+                Height = 28,
                 Enabled = !hasNet6,
                 Text = hasNet6 ? ".NET 6 Runtime: OK" : "Install .NET 6 Runtime"
             };
             _btnInstallDotNet6.Click += async (_, _) => await InstallDotNet6Async();
 
+            var btnConfig = new Button
+            {
+                Left = 392,
+                Top = 44,
+                Width = 170,
+                Height = 28,
+                Text = "Edit gangmod.json..."
+            };
+            btnConfig.Click += (_, _) => OpenConfigEditor();
+
+            var btnUninstallAddons = new Button
+            {
+                Left = 392,
+                Top = 78,
+                Width = 170,
+                Height = 28,
+                Text = "Uninstall Checked Addons"
+            };
+            btnUninstallAddons.Click += (_, _) => UninstallCheckedAddons();
+
             var addonsLbl = new Label
             {
                 Left = 22,
-                Top = 142,
+                Top = 132,
                 Width = 380,
                 Height = 20,
-                Text = "Community Addons (from GitHub Addons/ folder):"
+                Text = "Community Addons (select to install, click to view details):"
             };
 
             var refreshBtn = new Button
             {
-                Left = 450,
-                Top = 138,
+                Left = 476,
+                Top = 128,
                 Width = 86,
-                Height = 24,
+                Height = 22,
                 Text = "Refresh"
             };
             refreshBtn.Click += async (_, _) => await LoadCommunityAddonsAsync();
@@ -582,18 +714,37 @@ namespace GangModInstaller
             _addonsList = new CheckedListBox
             {
                 Left = 22,
-                Top = 166,
-                Width = 515,
-                Height = 84,
-                CheckOnClick = true
+                Top = 154,
+                Width = 540,
+                Height = 82,
+                CheckOnClick = false
+            };
+            _addonsList.SelectedIndexChanged += (_, _) =>
+            {
+                if (_addonsList.SelectedItem is AddonEntry entry)
+                {
+                    _addonDescLabel.Text =
+                        (string.IsNullOrEmpty(entry.Author) ? "" : "By " + entry.Author + " — ") +
+                        (string.IsNullOrEmpty(entry.Description) ? entry.File : entry.Description);
+                }
+            };
+
+            _addonDescLabel = new Label
+            {
+                Left = 22,
+                Top = 240,
+                Width = 540,
+                Height = 32,
+                ForeColor = Color.FromArgb(40, 60, 90),
+                Text = "Click an addon above to view its description."
             };
 
             _addonsStatus = new Label
             {
                 Left = 22,
-                Top = 254,
-                Width = 515,
-                Height = 22,
+                Top = 274,
+                Width = 540,
+                Height = 20,
                 ForeColor = Color.DimGray,
                 Text = "Checking GitHub Addons/..."
             };
@@ -604,9 +755,12 @@ namespace GangModInstaller
             _contentPanel.Controls.Add(_chkBackupSaves);
             _contentPanel.Controls.Add(_chkBackupGame);
             _contentPanel.Controls.Add(_btnInstallDotNet6);
+            _contentPanel.Controls.Add(btnConfig);
+            _contentPanel.Controls.Add(btnUninstallAddons);
             _contentPanel.Controls.Add(addonsLbl);
             _contentPanel.Controls.Add(refreshBtn);
             _contentPanel.Controls.Add(_addonsList);
+            _contentPanel.Controls.Add(_addonDescLabel);
             _contentPanel.Controls.Add(_addonsStatus);
 
             _backBtn.Enabled = true;
@@ -617,43 +771,155 @@ namespace GangModInstaller
             _ = LoadCommunityAddonsAsync();
         }
 
+        private void OpenConfigEditor()
+        {
+            using var dlg = new Form
+            {
+                Text = "Edit gangmod.json Settings",
+                Size = new Size(360, 270),
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false
+            };
+
+            var nUnlock = new NumericUpDown { Left = 200, Top = 20, Width = 120, Minimum = 0, Maximum = 100000, Value = (decimal)_cfgUnlockCash };
+            var nRivals = new NumericUpDown { Left = 200, Top = 54, Width = 120, Minimum = 1, Maximum = 15, Value = _cfgRivals };
+            var nCap = new NumericUpDown { Left = 200, Top = 88, Width = 120, Minimum = 5, Maximum = 200, Value = _cfgMembersCap };
+            var nDays = new NumericUpDown { Left = 200, Top = 122, Width = 120, Minimum = 1, Maximum = 30, Value = _cfgWarEveryDays };
+            var nChance = new NumericUpDown { Left = 200, Top = 156, Width = 120, DecimalPlaces = 2, Increment = 0.05m, Minimum = 0, Maximum = 1, Value = (decimal)_cfgWarChance };
+
+            dlg.Controls.Add(new Label { Left = 20, Top = 22, Width = 170, Text = "Unlock Cash Threshold ($):" });
+            dlg.Controls.Add(new Label { Left = 20, Top = 56, Width = 170, Text = "Rival Gang Count:" });
+            dlg.Controls.Add(new Label { Left = 20, Top = 90, Width = 170, Text = "Members Cap:" });
+            dlg.Controls.Add(new Label { Left = 20, Top = 124, Width = 170, Text = "Turf War Every (Days):" });
+            dlg.Controls.Add(new Label { Left = 20, Top = 158, Width = 170, Text = "Random War Chance (0-1):" });
+            dlg.Controls.AddRange(new Control[] { nUnlock, nRivals, nCap, nDays, nChance });
+
+            var okBtn = new Button { Text = "Save", Left = 160, Top = 195, Width = 75, DialogResult = DialogResult.OK };
+            var cancelBtn = new Button { Text = "Cancel", Left = 245, Top = 195, Width = 75, DialogResult = DialogResult.Cancel };
+            dlg.Controls.Add(okBtn);
+            dlg.Controls.Add(cancelBtn);
+            dlg.AcceptButton = okBtn;
+
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+            {
+                _cfgUnlockCash = (float)nUnlock.Value;
+                _cfgRivals = (int)nRivals.Value;
+                _cfgMembersCap = (int)nCap.Value;
+                _cfgWarEveryDays = (int)nDays.Value;
+                _cfgWarChance = (float)nChance.Value;
+                _hasCustomConfig = true;
+            }
+        }
+
+        private void UninstallCheckedAddons()
+        {
+            if (_addonsList == null) return;
+            string gameDir = (_gameDirBox.Text ?? "").Trim().Trim('"');
+            string modsDir = Path.Combine(gameDir, "Mods");
+            int removed = 0;
+
+            foreach (var obj in _addonsList.CheckedItems)
+            {
+                if (obj is not AddonEntry addon || string.IsNullOrEmpty(addon.File)) continue;
+                string path = Path.Combine(modsDir, addon.File);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    addon.IsInstalled = false;
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+            {
+                WriteIntegrityManifest(gameDir);
+                _addonsList.Refresh();
+                MessageBox.Show(this, "Removed " + removed + " addon(s) from Mods\\.", "Addons Uninstalled",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+            {
+                MessageBox.Show(this, "Check one or more [INSTALLED] addons first.", "Nothing Removed",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
         private async Task LoadCommunityAddonsAsync()
         {
             if (_addonsList == null || _addonsStatus == null) return;
             _addonsList.Items.Clear();
             _addonsStatus.Text = "Loading addons from GitHub...";
 
+            string gameDir = (_gameDirBox?.Text ?? "").Trim().Trim('"');
+            string modsDir = Path.Combine(gameDir, "Mods");
+
             try
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("ScheduleI-GangMod-Installer/1.0");
-                string json = await http.GetStringAsync(Program.AddonsApiUrl);
 
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                try
                 {
-                    foreach (var item in doc.RootElement.EnumerateArray())
+                    string manifestJson = await http.GetStringAsync(Program.AddonsJsonUrl);
+                    using var doc = JsonDocument.Parse(manifestJson);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
                     {
-                        string name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
-                        string url = item.TryGetProperty("download_url", out var d) ? d.GetString() : null;
-                        long size = item.TryGetProperty("size", out var s) && s.TryGetInt64(out long sz) ? sz : 0;
-                        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(url)) continue;
-
-                        if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
-                            name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                        foreach (var item in doc.RootElement.EnumerateArray())
                         {
-                            _addonsList.Items.Add(new AddonEntry { Name = name, DownloadUrl = url, SizeBytes = size }, false);
+                            string file = item.TryGetProperty("file", out var f) ? f.GetString() : null;
+                            if (string.IsNullOrEmpty(file)) continue;
+                            bool installed = File.Exists(Path.Combine(modsDir, file));
+                            _addonsList.Items.Add(new AddonEntry
+                            {
+                                Name = item.TryGetProperty("name", out var n) ? n.GetString() : file,
+                                File = file,
+                                Category = item.TryGetProperty("category", out var c) ? c.GetString() : "",
+                                Version = item.TryGetProperty("version", out var v) ? v.GetString() : "",
+                                Author = item.TryGetProperty("author", out var a) ? a.GetString() : "",
+                                Description = item.TryGetProperty("description", out var d) ? d.GetString() : "",
+                                DownloadUrl = Program.AddonsRawBaseUrl + Uri.EscapeDataString(file),
+                                IsInstalled = installed
+                            }, false);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Fallback to GitHub Contents API if addons.json isn't present
+                    string json = await http.GetStringAsync(Program.AddonsApiUrl);
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in doc.RootElement.EnumerateArray())
+                        {
+                            string name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
+                            string url = item.TryGetProperty("download_url", out var d) ? d.GetString() : null;
+                            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(url)) continue;
+                            if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                                name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                            {
+                                bool installed = File.Exists(Path.Combine(modsDir, name));
+                                _addonsList.Items.Add(new AddonEntry
+                                {
+                                    Name = name,
+                                    File = name,
+                                    DownloadUrl = url,
+                                    IsInstalled = installed
+                                }, false);
+                            }
                         }
                     }
                 }
 
                 _addonsStatus.Text = _addonsList.Items.Count > 0
-                    ? "Found " + _addonsList.Items.Count + " community addon(s)."
-                    : "No community addons (.dll/.zip) in Addons/ yet.";
+                    ? "Found " + _addonsList.Items.Count + " community addon(s). Check boxes to install."
+                    : "No community addons found in Addons/.";
             }
             catch
             {
-                _addonsStatus.Text = "Could not reach GitHub Addons/ (offline or repo private/empty).";
+                _addonsStatus.Text = "Could not reach GitHub Addons/ (check internet connection).";
             }
         }
 
@@ -695,16 +961,15 @@ namespace GangModInstaller
 
         private void BuildProgressStep()
         {
-            _titleLabel.Text = _uninstallMode ? "Uninstalling..." : "Installing...";
-            _subtitleLabel.Text = _uninstallMode
-                ? "Removing Schedule I Gang Mod files"
-                : "Installing MelonLoader, GangMod, and selected addons";
+            _titleLabel.Text = _mode == SetupMode.Uninstall ? "Uninstalling..." :
+                (_mode == SetupMode.RestoreBackup ? "Restoring Backup..." : "Installing...");
+            _subtitleLabel.Text = "Please wait while operations complete";
 
             _progressBar = new ProgressBar
             {
                 Left = 22,
                 Top = 20,
-                Width = 535,
+                Width = 540,
                 Height = 24,
                 Minimum = 0,
                 Maximum = 100
@@ -714,8 +979,8 @@ namespace GangModInstaller
             {
                 Left = 22,
                 Top = 56,
-                Width = 535,
-                Height = 205,
+                Width = 540,
+                Height = 215,
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
@@ -729,39 +994,39 @@ namespace GangModInstaller
             _nextBtn.Enabled = false;
             _cancelBtn.Enabled = false;
 
-            if (_uninstallMode)
-                _ = RunUninstallAsync();
-            else
-                _ = RunInstallAsync();
+            if (_mode == SetupMode.Uninstall) _ = RunUninstallAsync();
+            else if (_mode == SetupMode.RestoreBackup) _ = RunRestoreAsync();
+            else _ = RunInstallAsync();
         }
 
         private void BuildFinishStep()
         {
-            _titleLabel.Text = _uninstallMode ? "Uninstall Complete" : "Installation Complete";
-            _subtitleLabel.Text = _uninstallMode
-                ? "Schedule I Gang Mod has been removed"
-                : "Schedule I Gang Mod is ready to play";
+            _titleLabel.Text = _mode == SetupMode.Uninstall ? "Uninstall Complete" :
+                (_mode == SetupMode.RestoreBackup ? "Backup Restored" : "Installation Complete");
+            _subtitleLabel.Text = "Operation finished successfully";
 
             _finishSummary = new Label
             {
                 Left = 22,
                 Top = 24,
-                Width = 535,
+                Width = 540,
                 Height = 100,
-                Text = _uninstallMode
+                Text = _mode == SetupMode.Uninstall
                     ? "Schedule I Gang Mod was removed from:\r\n" + _installedGameDir + "\r\n\r\nYour save backups in GangMod_Saves\\ were kept."
-                    : "Schedule I Gang Mod has been installed to:\r\n" + _installedGameDir + "\r\n\r\nIn-game controls: F8 = Gang Board | F9 = Territory Map Overlay."
+                    : (_mode == SetupMode.RestoreBackup
+                        ? "Backup restored to:\r\n" + _installedGameDir + "\r\n\r\nGame files and saves have been restored."
+                        : "Schedule I Gang Mod has been installed to:\r\n" + _installedGameDir + "\r\n\r\nControls: F8 = Gang Board | F9 = Territory Map | F5 = Mod Menu (if installed).")
             };
 
             _contentPanel.Controls.Add(_finishSummary);
 
-            if (!_uninstallMode)
+            if (_mode != SetupMode.Uninstall)
             {
                 _chkLaunchNow = new CheckBox
                 {
                     Left = 22,
                     Top = 138,
-                    Width = 515,
+                    Width = 540,
                     Height = 24,
                     Checked = true,
                     Text = "Launch Schedule I (Gang Mod) now"
@@ -773,7 +1038,7 @@ namespace GangModInstaller
             {
                 Left = 22,
                 Top = 178,
-                Width = 180,
+                Width = 185,
                 Height = 28,
                 Text = "Open Schedule I Folder"
             };
@@ -794,13 +1059,13 @@ namespace GangModInstaller
         {
             if (_step == 5)
             {
-                if (!_uninstallMode && _chkLaunchNow != null && _chkLaunchNow.Checked)
+                if (_mode != SetupMode.Uninstall && _chkLaunchNow != null && _chkLaunchNow.Checked)
                     LaunchScheduleI();
                 Close();
                 return;
             }
 
-            if (_step == 2 && _uninstallMode)
+            if (_step == 2 && _mode != SetupMode.InstallOrUpdate)
             {
                 if (IsGameRunning()) return;
                 ShowStep(4);
@@ -827,56 +1092,50 @@ namespace GangModInstaller
             return false;
         }
 
+        private async Task RunRestoreAsync()
+        {
+            try
+            {
+                string gameDir = _gameDirBox.Text.Trim().Trim('"');
+                string backupDir = _backupDirBox.Text.Trim().Trim('"');
+                _installedGameDir = gameDir;
+
+                string gameFiles = Path.Combine(backupDir, "GameFiles");
+                if (Directory.Exists(gameFiles))
+                {
+                    Log("Restoring game files from " + gameFiles + "...");
+                    await Task.Run(() => CopyDirectory(gameFiles, gameDir));
+                }
+                SetProgress(60);
+
+                string saves = Path.Combine(backupDir, "ScheduleI_Saves");
+                if (Directory.Exists(saves))
+                {
+                    string appDataSaves = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "AppData", "LocalLow", "TVGS", "Schedule I");
+                    Log("Restoring Schedule I saves...");
+                    await Task.Run(() => CopyDirectory(saves, appDataSaves));
+                }
+                SetProgress(100);
+                Log("Restore complete.");
+                await Task.Delay(300);
+                ShowStep(5);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: " + ex.Message);
+                _backBtn.Enabled = true;
+                _cancelBtn.Enabled = true;
+            }
+        }
+
         private async Task RunUninstallAsync()
         {
             try
             {
                 string gameDir = _gameDirBox.Text.Trim().Trim('"');
                 _installedGameDir = gameDir;
-
-                if (_chkBackupSaves != null && _chkBackupSaves.Checked)
-                {
-                    string savesDir = Path.Combine(gameDir, "GangMod_Saves");
-                    if (Directory.Exists(savesDir))
-                    {
-                        string backupDir = Path.Combine(gameDir, "GangMod_Saves_Backup_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-                        Directory.CreateDirectory(backupDir);
-                        foreach (string f in Directory.GetFiles(savesDir))
-                            File.Copy(f, Path.Combine(backupDir, Path.GetFileName(f)), true);
-                        Log("Backed up GangMod_Saves to " + Path.GetFileName(backupDir));
-                    }
-                }
-
-                if (_chkBackupGame != null && _chkBackupGame.Checked)
-                {
-                    Log("Backing up Schedule I game files & saves...");
-                    string parent = Directory.GetParent(gameDir)?.FullName ?? gameDir;
-                    string fullBackup = Path.Combine(parent, "ScheduleI_Backup_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-                    string gameFilesOut = Path.Combine(fullBackup, "GameFiles");
-                    Directory.CreateDirectory(gameFilesOut);
-
-                    foreach (string fname in new[] { "Schedule I.exe", "GameAssembly.dll", "UnityPlayer.dll", "version.dll" })
-                    {
-                        string src = Path.Combine(gameDir, fname);
-                        if (File.Exists(src))
-                            File.Copy(src, Path.Combine(gameFilesOut, fname), true);
-                    }
-                    foreach (string sub in new[] { "Mods", "UserData" })
-                    {
-                        string srcSub = Path.Combine(gameDir, sub);
-                        if (Directory.Exists(srcSub))
-                            CopyDirectory(srcSub, Path.Combine(gameFilesOut, sub));
-                    }
-
-                    string appDataSaves = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        "AppData", "LocalLow", "TVGS", "Schedule I");
-                    if (Directory.Exists(appDataSaves))
-                    {
-                        CopyDirectory(appDataSaves, Path.Combine(fullBackup, "ScheduleI_Saves"));
-                    }
-                    Log("Backup created at: " + fullBackup);
-                }
 
                 Log("Removing GangMod.dll...");
                 string dll = Path.Combine(gameDir, "Mods", "GangMod.dll");
@@ -942,23 +1201,20 @@ namespace GangModInstaller
                     foreach (string fname in new[] { "Schedule I.exe", "GameAssembly.dll", "UnityPlayer.dll", "version.dll" })
                     {
                         string src = Path.Combine(gameDir, fname);
-                        if (File.Exists(src))
-                            File.Copy(src, Path.Combine(gameFilesOut, fname), true);
+                        if (File.Exists(src)) File.Copy(src, Path.Combine(gameFilesOut, fname), true);
                     }
                     foreach (string sub in new[] { "Mods", "UserData" })
                     {
                         string srcSub = Path.Combine(gameDir, sub);
-                        if (Directory.Exists(srcSub))
-                            CopyDirectory(srcSub, Path.Combine(gameFilesOut, sub));
+                        if (Directory.Exists(srcSub)) CopyDirectory(srcSub, Path.Combine(gameFilesOut, sub));
                     }
 
                     string appDataSaves = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                         "AppData", "LocalLow", "TVGS", "Schedule I");
                     if (Directory.Exists(appDataSaves))
-                    {
                         CopyDirectory(appDataSaves, Path.Combine(fullBackup, "ScheduleI_Saves"));
-                    }
+
                     Log("Backup created at: " + fullBackup);
                 }
 
@@ -1016,8 +1272,27 @@ namespace GangModInstaller
                     }
 
                     string userConfigPath = Path.Combine(userDataDir, "gangmod.json");
-                    if (!File.Exists(userConfigPath))
+                    if (_hasCustomConfig)
+                    {
+                        string customJson = JsonSerializer.Serialize(new
+                        {
+                            unlockCashThreshold = _cfgUnlockCash,
+                            rivalGangCount = _cfgRivals,
+                            membersCap = _cfgMembersCap,
+                            raidFailure = new { loseMembersChance = 0.4, loseCashChance = 0.4, loseTurfChance = 0.2 },
+                            turfWars = new { scheduledEveryDays = _cfgWarEveryDays, randomChancePerDay = _cfgWarChance },
+                            ambush = new { chancePerTrip = 0.05, avoidChance = 0.3 },
+                            backdoorDeal = new { exposureChance = 0.25, exposedBy = "rival" },
+                            randomEvents = new { chancePerDay = 0.2 },
+                            safehouse = new { defenseBonus = 0.15 }
+                        }, new JsonSerializerOptions { WriteIndented = true });
+                        File.WriteAllText(userConfigPath, customJson);
+                        Log("Saved custom gangmod.json settings.");
+                    }
+                    else if (!File.Exists(userConfigPath))
+                    {
                         ExtractResource("gangmod.json", userConfigPath, overwrite: false);
+                    }
 
                     Log("GangMod.dll installed.");
                 }
@@ -1033,23 +1308,27 @@ namespace GangModInstaller
                     foreach (var obj in _addonsList.CheckedItems)
                     {
                         if (obj is not AddonEntry addon) continue;
-                        Log("Downloading addon: " + addon.Name + "...");
+                        string fileName = addon.File ?? addon.Name;
+                        Log("Downloading addon: " + fileName + "...");
                         byte[] data = await http.GetByteArrayAsync(addon.DownloadUrl);
-                        if (addon.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                        if (fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                         {
-                            string tmpZip = Path.Combine(Path.GetTempPath(), addon.Name);
+                            string tmpZip = Path.Combine(Path.GetTempPath(), fileName);
                             File.WriteAllBytes(tmpZip, data);
                             ZipFile.ExtractToDirectory(tmpZip, modsDir, overwriteFiles: true);
                             try { File.Delete(tmpZip); } catch { }
                         }
                         else
                         {
-                            File.WriteAllBytes(Path.Combine(modsDir, addon.Name), data);
+                            File.WriteAllBytes(Path.Combine(modsDir, fileName), data);
                         }
-                        Log("Installed addon: " + addon.Name);
+                        Log("Installed addon: " + fileName);
                     }
                 }
                 SetProgress(85);
+
+                WriteIntegrityManifest(gameDir);
+                Log("Integrity manifest written (anti-tamper active).");
 
                 if (_chkDesktopShortcut.Checked)
                 {
@@ -1070,6 +1349,44 @@ namespace GangModInstaller
                 _backBtn.Enabled = true;
                 _cancelBtn.Enabled = true;
             }
+        }
+
+        public static void WriteIntegrityManifest(string gameDir)
+        {
+            string modsDir = Path.Combine(gameDir, "Mods");
+            string modConfigDir = Path.Combine(modsDir, "GangMod");
+            Directory.CreateDirectory(modConfigDir);
+
+            var files = new Dictionary<string, string>();
+            string coreDll = Path.Combine(modsDir, "GangMod.dll");
+            if (File.Exists(coreDll))
+                files["GangMod.dll"] = ComputeSha256(coreDll);
+
+            foreach (string file in Directory.GetFiles(modsDir, "*.dll"))
+            {
+                string name = Path.GetFileName(file);
+                if (!files.ContainsKey(name))
+                    files[name] = ComputeSha256(file);
+            }
+
+            string json = JsonSerializer.Serialize(new
+            {
+                generatedAt = DateTime.UtcNow.ToString("o"),
+                files
+            }, new JsonSerializerOptions { WriteIndented = true });
+
+            File.WriteAllText(Path.Combine(modConfigDir, "integrity.json"), json);
+        }
+
+        private static string ComputeSha256(string filePath)
+        {
+            using var sha = SHA256.Create();
+            using var stream = File.OpenRead(filePath);
+            byte[] hash = sha.ComputeHash(stream);
+            var sb = new StringBuilder(hash.Length * 2);
+            foreach (byte b in hash)
+                sb.Append(b.ToString("x2"));
+            return sb.ToString();
         }
 
         private void Log(string msg)
@@ -1180,9 +1497,7 @@ namespace GangModInstaller
                 {
                     string text = File.ReadAllText(vdf);
                     foreach (Match m in Regex.Matches(text, "\"path\"\\s+\"([^\"]+)\""))
-                    {
                         libraryPaths.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
-                    }
                 }
             }
 
@@ -1193,6 +1508,18 @@ namespace GangModInstaller
                     return gameDir;
             }
             return null;
+        }
+
+        private static string FindLatestBackupFolder(string gameDir)
+        {
+            if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir)) return null;
+            string parent = Directory.GetParent(gameDir)?.FullName;
+            if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return null;
+
+            string latest = null;
+            foreach (string dir in Directory.GetDirectories(parent, "ScheduleI_Backup_*"))
+                latest = dir;
+            return latest;
         }
 
         private static void CopyDirectory(string sourceDir, string destDir)
