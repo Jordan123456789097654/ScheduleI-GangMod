@@ -1,8 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using MelonLoader;
-using UnityEngine;
 
 [assembly: MelonInfo(typeof(GangMod.Plugin), "Schedule I Gang Mod", GangMod.Plugin.ModVersion, "Jordan")]
 [assembly: MelonGame("TVGS", "Schedule I")]
@@ -14,51 +14,42 @@ namespace GangMod
         public const string ModVersion = "0.2.3";
         public static bool IsShutdown => true;
 
-        private bool _shutdownNoticeDismissed;
         private bool _cleanupScheduled;
-        private Rect _shutdownRect = new Rect(Screen.width / 2f - 220f, Screen.height / 2f - 95f, 440f, 190f);
-        private const int ShutdownWindowId = 9990;
 
         public static string CurrentSaveId { get; private set; }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
         public override void OnInitializeMelon()
         {
             MelonLogger.Warning("====================================================");
             MelonLogger.Warning("Schedule I Gang Mod has been shut down.");
-            MelonLogger.Warning("All mod files will be removed automatically.");
+            MelonLogger.Warning("Closing game and removing all mod files...");
             MelonLogger.Warning("====================================================");
 
             DeleteUnlockedModFiles();
             SchedulePostExitCleanup();
-        }
 
-        public override void OnUpdate()
-        {
-        }
-
-        public override void OnGUI()
-        {
-            if (_shutdownNoticeDismissed) return;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            _shutdownRect = GUI.Window(ShutdownWindowId, _shutdownRect, (GUI.WindowFunction)DrawShutdownNotice, "Schedule I Gang Mod");
-        }
-
-        private void DrawShutdownNotice(int id)
-        {
-            GUILayout.BeginVertical();
-            GUILayout.Space(8);
-            GUILayout.Label("The Schedule I Gang Mod has been shut down.");
-            GUILayout.Label("All mod features are disabled in this version (v" + ModVersion + ").");
-            GUILayout.Label("All mod files will be deleted automatically when you close the game.");
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("OK"))
+            try
             {
-                _shutdownNoticeDismissed = true;
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
+                MessageBoxW(
+                    IntPtr.Zero,
+                    "The Schedule I Gang Mod has been shut down.\n\nAll mod files will now be removed and the game will close. Relaunch Schedule I to play without the mod.",
+                    "Schedule I Gang Mod",
+                    0x00000030 // MB_OK | MB_ICONWARNING
+                );
             }
-            GUILayout.EndVertical();
+            catch { }
+
+            try
+            {
+                Process.GetCurrentProcess().Kill();
+            }
+            catch
+            {
+                Environment.Exit(0);
+            }
         }
 
         private static void DeleteUnlockedModFiles()
@@ -124,10 +115,9 @@ namespace GangMod
                     Path.Combine(baseDir, "GangMod_CrashDumps")
                 };
 
-                // Wait until this Schedule I process exits, then delete all mod DLLs and folders
                 string script =
                     "$p = " + pid + "; " +
-                    "while (Get-Process -Id $p -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }; " +
+                    "while (Get-Process -Id $p -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }; " +
                     "Start-Sleep -Milliseconds 500; ";
 
                 foreach (string f in targetFiles)
