@@ -79,6 +79,7 @@ namespace GangMod.Core
         public int Version = 1;
         public bool GangBoardUnlocked;
         public bool FriendOfferDeclined;
+        public bool TutorialCompleted;
         public List<GangState> Gangs = new List<GangState>();
         public List<DistrictState> Districts = new List<DistrictState>();
         public List<SpotState> Spots = new List<SpotState>();

@@ -21,6 +21,8 @@ namespace GangMod.UI
         private const int WindowId = 9001;
 
         private bool _windowVisible;
+        private bool _showTutorial;
+        private int _tutorialStep;
         private bool _showMapOverlay;
         private bool _editingName;
         private int _tabIndex;
@@ -92,7 +94,14 @@ namespace GangMod.UI
             if (!_windowVisible) return;
             SafeRunner.Run("GangBoardWindow.Draw", () =>
             {
-                _windowRect = GUI.Window(WindowId, _windowRect, (GUI.WindowFunction)DrawWindow, "Gang Board");
+                if (_showTutorial)
+                {
+                    _windowRect = GUI.Window(WindowId, _windowRect, (GUI.WindowFunction)DrawTutorialWindow, "Gang Guide — Quick Tutorial");
+                }
+                else
+                {
+                    _windowRect = GUI.Window(WindowId, _windowRect, (GUI.WindowFunction)DrawWindow, "Gang Board");
+                }
             });
         }
 
@@ -254,6 +263,12 @@ namespace GangMod.UI
                 {
                     _tabIndex = 0;
                     MapOverlay.Refresh();
+                    if (!GangManager.Data.TutorialCompleted)
+                    {
+                        _tutorialStep = 0;
+                        _showTutorial = true;
+                        _windowVisible = true;
+                    }
                 }
             }
             if (GUILayout.Button("Cancel"))
@@ -282,7 +297,12 @@ namespace GangMod.UI
 
             GUILayout.Space(6);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Close (F8)")) Toggle();
+            if (GUILayout.Button("Tutorial / Guide", GUILayout.Width(130)))
+            {
+                _tutorialStep = 0;
+                _showTutorial = true;
+            }
+            if (GUILayout.Button("Close")) Toggle();
             GUILayout.EndHorizontal();
         }
 
@@ -712,6 +732,87 @@ namespace GangMod.UI
                     GUILayout.Label("[" + h.CreatedAt.ToString("HH:mm") + "] <b>" + h.Title + "</b>: " + h.Message, RichLabel());
                 }
             }
+        }
+
+        private void DrawTutorialWindow(int id)
+        {
+            SafeRunner.Run("GangBoardWindow.DrawTutorialWindow", () =>
+            {
+                GUILayout.BeginVertical();
+                GUILayout.Label("<b>Step " + (_tutorialStep + 1) + " of 4</b>", RichLabel());
+                GUILayout.Space(8);
+
+                switch (_tutorialStep)
+                {
+                    case 0:
+                        GUILayout.Label("<b>1. Opening Your Gang Board & Map</b>", RichLabel());
+                        GUILayout.Space(6);
+                        GUILayout.Label(
+                            "• Open your in-game Phone anytime and click <b>Gang App (Open)</b>, or walk up to your Right-Hand Man and press <b>[E]</b>.\n\n" +
+                            "• Open your <b>Phone Map</b> (or press F9) to see color-coded Territory Control for every district in town.",
+                            RichLabel());
+                        break;
+                    case 1:
+                        GUILayout.Label("<b>2. Selling, Dirty Cash & Your Base</b>", RichLabel());
+                        GUILayout.Space(6);
+                        GUILayout.Label(
+                            "• Keep selling product like normal! <b>15%</b> of every sale goes to your gang's Dirty Cash, and owning spots gives up to <b>+25% bonus cash</b>.\n\n" +
+                            "• Go to the <b>Safehouse</b> tab and click <b>Set Current Location as Gang Base</b> to spawn your Ops Table & Stash ([E] to open) and <b>Launder Dirty Cash</b>.",
+                            RichLabel());
+                        break;
+                    case 2:
+                        GUILayout.Label("<b>3. Recruiting Real Street NPCs</b>", RichLabel());
+                        GUILayout.Space(6);
+                        GUILayout.Label(
+                            "• Walk up to street NPCs and press <b>[E]</b> to recruit them ($100 signing cut, $25/day payroll):\n" +
+                            "  - <b>Dealers</b>: Automatically sell product stored in your Safehouse.\n" +
+                            "  - <b>Enforcers</b>: Boost turf war power & intimidate rivals.\n" +
+                            "  - <b>Lookouts</b>: Lower Police/DEA Heat buildup.",
+                            RichLabel());
+                        break;
+                    case 3:
+                        GUILayout.Label("<b>4. Turf Wars, Sit-Downs & DEA Heat</b>", RichLabel());
+                        GUILayout.Space(6);
+                        GUILayout.Label(
+                            "• In <b>Territory</b>, attack a spot to start a live <b>30-second block capture</b> while fighting off rival goons.\n\n" +
+                            "• Use <b>Diplomacy</b> to meet Rival Bosses face-to-face for a Truce or Alliance.\n\n" +
+                            "• If Heat gets high, meet a <b>Crooked Officer</b> to bribe them (watch out for DEA stings and informants!).",
+                            RichLabel());
+                        break;
+                }
+
+                GUILayout.FlexibleSpace();
+                GUILayout.BeginHorizontal();
+                GUI.enabled = _tutorialStep > 0;
+                if (GUILayout.Button("< Back", GUILayout.Width(90)))
+                    _tutorialStep--;
+                GUI.enabled = true;
+
+                if (_tutorialStep < 3)
+                {
+                    if (GUILayout.Button("Next >", GUILayout.Width(90)))
+                        _tutorialStep++;
+                }
+                else
+                {
+                    if (GUILayout.Button("Finish Guide", GUILayout.Width(110)))
+                    {
+                        _showTutorial = false;
+                        GangManager.Data.TutorialCompleted = true;
+                    }
+                }
+
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Skip", GUILayout.Width(70)))
+                {
+                    _showTutorial = false;
+                    GangManager.Data.TutorialCompleted = true;
+                }
+                GUILayout.EndHorizontal();
+
+                GUILayout.EndVertical();
+                GUI.DragWindow(new Rect(0, 0, 10000, 24));
+            });
         }
 
         private static void DrawRoleRow(string label, ref int roleCount, GangState player)
