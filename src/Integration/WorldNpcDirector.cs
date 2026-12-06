@@ -139,6 +139,11 @@ namespace GangMod.Integration
             _sitDownRivalId = null;
             _crewNpcs.Clear();
             _basePropsRestored = false;
+            _waypointBeam = null;
+            GameBridge.ResetBaseInteriorProps();
+            _nextConfrontationTime = Time.realtimeSinceStartup + 120f;
+            _nextBaseRaidTime = Time.realtimeSinceStartup + 240f;
+            _nextCrewRefreshTime = 0f;
             DialogueOpen = false;
             NearbyPromptText = null;
             _nearbyKind = NpcInteractionKind.None;
@@ -279,6 +284,12 @@ namespace GangMod.Integration
                 if (!DialogueOpen && _nearbyKind != NpcInteractionKind.None && Input.GetKeyDown(KeyCode.E))
                 {
                     OpenInteraction(_nearbyKind);
+                }
+
+                if (DialogueOpen)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
                 }
             }
             catch { }
@@ -525,7 +536,7 @@ namespace GangMod.Integration
                     return;
                 }
 
-                if (_waypointBeam == null)
+                if (_waypointBeam == null || !_waypointBeam)
                 {
                     _waypointBeam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                     _waypointBeam.name = "GangMod_WaypointBeam";

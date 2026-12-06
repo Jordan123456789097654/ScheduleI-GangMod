@@ -15,6 +15,9 @@ namespace GangMod.Core
         public const string VersionJsonUrl =
             "https://raw.githubusercontent.com/Jordan123456789097654/ScheduleI-GangMod/main/version.json";
 
+        private static string _pendingTitle;
+        private static string _pendingMessage;
+
         public static void CheckForUpdateAsync(string currentVersion)
         {
             Task.Run(async () =>
@@ -35,10 +38,8 @@ namespace GangMod.Core
                     {
                         string changelog = doc.RootElement.TryGetProperty("changelog", out var cl) ? cl.GetString() : null;
                         MelonLogger.Msg("[AutoUpdater] New version available: v" + remoteStr + " (current: v" + currentVersion + "). Relaunch via Desktop shortcut to update.");
-                        GangNotifications.Push(
-                            "Update Available (v" + remoteStr + ")",
-                            string.IsNullOrEmpty(changelog) ? "Relaunch via Desktop shortcut to auto-update." : changelog,
-                            NotificationKind.Info);
+                        _pendingTitle = "Update Available (v" + remoteStr + ")";
+                        _pendingMessage = string.IsNullOrEmpty(changelog) ? "Relaunch via Desktop shortcut to auto-update." : changelog;
                     }
                 }
                 catch
@@ -46,6 +47,18 @@ namespace GangMod.Core
                     // Silent if offline or repo/version.json is not reachable yet
                 }
             });
+        }
+
+        public static void FlushMainThreadNotifications()
+        {
+            if (_pendingTitle != null)
+            {
+                string t = _pendingTitle;
+                string m = _pendingMessage;
+                _pendingTitle = null;
+                _pendingMessage = null;
+                GangNotifications.Push(t, m, NotificationKind.Info);
+            }
         }
     }
 }

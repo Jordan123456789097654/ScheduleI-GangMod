@@ -20,6 +20,8 @@ namespace GangMod.Integration
         public static Action OnOpenGangBoard;
         public static Action OnOpenDarkChirp;
 
+        public static void Reset() => Injected = false;
+
         [HarmonyPostfix]
         public static void Postfix(HomeScreen __instance)
         {
@@ -27,6 +29,11 @@ namespace GangMod.Integration
             {
                 if (__instance == null || __instance.appIconContainer == null) return;
                 if (__instance.appIcons == null || __instance.appIcons.Count == 0) return;
+                if (__instance.appIconContainer.Find("GangModApp_GangBoard") != null)
+                {
+                    Injected = true;
+                    return;
+                }
 
                 Button templateBtn = __instance.appIcons[0];
                 if (templateBtn == null) return;

@@ -73,6 +73,11 @@ namespace GangMod.UI
             {
                 _windowVisible = false;
                 _form.Close();
+                if (!GameBridge.IsPhoneOpen() && !WorldNpcDirector.DialogueOpen)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
                 return;
             }
             Open();
@@ -118,6 +123,8 @@ namespace GangMod.UI
             }
 
             if (!_windowVisible) return;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             SafeRunner.Run("GangBoardWindow.Draw", () =>
             {
                 if (_showTutorial)

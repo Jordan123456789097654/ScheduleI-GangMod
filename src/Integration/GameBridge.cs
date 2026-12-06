@@ -107,6 +107,11 @@ namespace GangMod.Integration
 
         private static GameObject _baseInteriorRoot;
 
+        public static void ResetBaseInteriorProps()
+        {
+            _baseInteriorRoot = null;
+        }
+
         public static void SpawnBaseInteriorProps(Vector3 pos)
         {
             try

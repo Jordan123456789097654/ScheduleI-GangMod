@@ -87,6 +87,7 @@ namespace GangMod
             if (IntegrityGuard.TamperDetected) return;
             SafeRunner.Run("Plugin.OnUpdate", () =>
             {
+                AutoUpdater.FlushMainThreadNotifications();
                 if (Input.GetKeyDown(GangKeybinds.GangBoard))
                 {
                     _board.Toggle();
@@ -187,6 +188,7 @@ namespace GangMod
         {
             CurrentSaveId = null;
             _lastElapsedDays = -1;
+            PhoneAppInjector.Reset();
             WorldNpcDirector.Reset();
             GangNotifications.Clear();
         }
