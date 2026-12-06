@@ -13,6 +13,8 @@ namespace GangMod.Core
         public string Role;              // "Dealer", "Enforcer", "Lookout"
         public float Loyalty = 80f;      // 0..100
         public float DailyCut = 25f;
+        public int UnavailableDays;      // >0 when injured or in jail
+        public bool IsSnitch;            // true when turned federal informant
     }
 
     [Serializable]
@@ -27,6 +29,7 @@ namespace GangMod.Core
         public int Enforcers;            // +12% turf war & ambush combat power per enforcer
         public int Lookouts;             // -5% exposure/raid risk per lookout (max 50%)
         public float Cash;
+        public float DirtyCash;          // Unlaundered street cash; launder at Base/Safehouse
         public float Heat;               // 0..100 police heat
         public float Reputation;         // -100 (hostile) .. 100 (allied), with player for player gang; rival gangs use it toward player
         public float Aggression;         // 0..1, from config

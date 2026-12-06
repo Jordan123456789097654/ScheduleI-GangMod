@@ -234,7 +234,11 @@ namespace GangMod.Systems
                 if (owner != null)
                 {
                     float dealerBonus = owner.Dealers * 25f;
-                    owner.Cash += spot.IncomePerDay + (owner.SpotIds.Count > 0 ? dealerBonus / owner.SpotIds.Count : 0f);
+                    float earned = spot.IncomePerDay + (owner.SpotIds.Count > 0 ? dealerBonus / owner.SpotIds.Count : 0f);
+                    if (owner.IsPlayerGang)
+                        owner.DirtyCash += earned; // Street earnings arrive as dirty cash
+                    else
+                        owner.Cash += earned;
                 }
             }
 
@@ -245,32 +249,56 @@ namespace GangMod.Systems
                     gang.Members = cap;
                 ClampRoles(gang);
 
-                // Payroll & loyalty for player gang
-                if (gang.IsPlayerGang && gang.Members > 1)
+                // Payroll, loyalty & injury/jail recovery for player gang
+                if (gang.IsPlayerGang)
                 {
-                    float payroll = (gang.Members - 1) * 25f;
-                    if (gang.Cash >= payroll)
+                    foreach (var c in gang.Crew)
                     {
-                        gang.Cash -= payroll;
-                        foreach (var c in gang.Crew)
-                            c.Loyalty = Math.Min(100f, c.Loyalty + 3f);
+                        if (c.UnavailableDays > 0) c.UnavailableDays--;
                     }
-                    else
+
+                    if (gang.Members > 1)
                     {
-                        gang.Cash = 0f;
-                        for (int i = gang.Crew.Count - 1; i >= 0; i--)
+                        float payroll = (gang.Members - 1) * 25f;
+                        if (gang.Cash >= payroll)
                         {
-                            gang.Crew[i].Loyalty = Math.Max(0f, gang.Crew[i].Loyalty - 20f);
-                            if (gang.Crew[i].Loyalty <= 15f && gang.Members > 1)
-                            {
-                                string name = gang.Crew[i].Name;
-                                gang.Crew.RemoveAt(i);
-                                gang.Members--;
-                                AddHeat(gang, 12f);
-                                GangNotifications.Push("Crew Desertion!", name + " walked out over missed payroll and tipped off the cops!", NotificationKind.Bad);
-                            }
+                            gang.Cash -= payroll;
+                            foreach (var c in gang.Crew)
+                                c.Loyalty = Math.Min(100f, c.Loyalty + 3f);
                         }
-                        GangNotifications.Push("Missed Payroll", "Could not cover $" + payroll.ToString("0") + " crew cut — loyalty dropped!", NotificationKind.Warn);
+                        else
+                        {
+                            gang.Cash = 0f;
+                            for (int i = gang.Crew.Count - 1; i >= 0; i--)
+                            {
+                                gang.Crew[i].Loyalty = Math.Max(0f, gang.Crew[i].Loyalty - 20f);
+                                if (gang.Crew[i].Loyalty <= 40f && !gang.Crew[i].IsSnitch && rng.NextDouble() < 0.35)
+                                {
+                                    gang.Crew[i].IsSnitch = true;
+                                    GangNotifications.Push("Informant Alert!", "Word is " + gang.Crew[i].Name + " might be talking to the DEA!", NotificationKind.Bad);
+                                }
+                                if (gang.Crew[i].Loyalty <= 15f && gang.Members > 1)
+                                {
+                                    string name = gang.Crew[i].Name;
+                                    gang.Crew.RemoveAt(i);
+                                    gang.Members--;
+                                    AddHeat(gang, 12f);
+                                    GangNotifications.Push("Crew Desertion!", name + " walked out over missed payroll and tipped off the cops!", NotificationKind.Bad);
+                                }
+                            }
+                            GangNotifications.Push("Missed Payroll", "Could not cover $" + payroll.ToString("0") + " crew cut — loyalty dropped!", NotificationKind.Warn);
+                        }
+                    }
+
+                    // High heat can also flip a random crew member into a snitch
+                    if (gang.Heat >= 65f && gang.Crew.Count > 0 && rng.NextDouble() < 0.25)
+                    {
+                        var pick = gang.Crew[rng.Next(gang.Crew.Count)];
+                        if (!pick.IsSnitch)
+                        {
+                            pick.IsSnitch = true;
+                            GangNotifications.Push("Rat in the Crew!", pick.Name + " flipped to the DEA under pressure! Deal with them fast.", NotificationKind.Bad);
+                        }
                     }
                 }
 
@@ -325,6 +353,26 @@ namespace GangMod.Systems
             if (gang == null || gang.Cash < cost || gang.Heat <= 0f) return false;
             gang.Cash -= cost;
             gang.Heat = Math.Max(0f, gang.Heat - heatReduction);
+            return true;
+        }
+
+        public static float LaunderDirtyCash(GangState gang, float amount)
+        {
+            if (gang == null || gang.DirtyCash <= 0f || amount <= 0f) return 0f;
+            float toLaunder = Math.Min(amount, gang.DirtyCash);
+            float clean = toLaunder * 0.85f; // 15% laundering fee
+            gang.DirtyCash -= toLaunder;
+            gang.Cash += clean;
+            AddHeat(gang, 4f);
+            return clean;
+        }
+
+        public static bool BailOutCrewMember(GangState gang, CrewMemberState member, float cost = 100f)
+        {
+            if (gang == null || member == null || member.UnavailableDays <= 0 || gang.Cash < cost) return false;
+            gang.Cash -= cost;
+            member.UnavailableDays = 0;
+            member.Loyalty = Math.Min(100f, member.Loyalty + 5f);
             return true;
         }
 

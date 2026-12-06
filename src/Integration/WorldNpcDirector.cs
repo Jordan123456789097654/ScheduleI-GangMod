@@ -28,6 +28,7 @@ namespace GangMod.Integration
         RivalConfrontation,
         PoliceBribeMeet,
         PoliceBribeCheck,
+        SnitchConfrontation,
         QuestContact,
         QuestInfo,
         BackdoorContact,
@@ -58,6 +59,15 @@ namespace GangMod.Integration
         private static string _sitDownRivalName;
         private static NPC _sitDownBossNpc;
         private static NPC _bribeCopNpc;
+        private static NPC _snitchNpc;
+        private static CrewMemberState _snitchMember;
+
+        // Real-time 30s block capture state
+        private static SpotState _captureSpot;
+        private static GangState _captureDefender;
+        private static Vector3 _captureCenter;
+        private static float _captureElapsed;
+        private const float CaptureDurationSeconds = 30f;
 
         private static float _nextConfrontationTime = 90f;
         private static string _confrontRivalId;
@@ -97,6 +107,11 @@ namespace GangMod.Integration
             _recruitCandidateNpc = null;
             _sitDownBossNpc = null;
             _bribeCopNpc = null;
+            _snitchNpc = null;
+            _snitchMember = null;
+            _captureSpot = null;
+            _captureDefender = null;
+            _captureElapsed = 0f;
             _sitDownRivalId = null;
             _crewNpcs.Clear();
             _basePropsRestored = false;
@@ -140,8 +155,70 @@ namespace GangMod.Integration
 
                 if (player != null && !DialogueOpen && Time.realtimeSinceStartup >= _nextConfrontationTime)
                 {
-                    _nextConfrontationTime = Time.realtimeSinceStartup + 180f;
+                    bool night = GameBridge.IsNightTime();
+                    _nextConfrontationTime = Time.realtimeSinceStartup + (night ? 105f : 200f);
                     TryTriggerRivalConfrontation(pPos);
+                }
+
+                // 4. Active 30s Turf Block Capture
+                if (_captureSpot != null && player != null)
+                {
+                    float dist = Vector3.Distance(pPos, _captureCenter);
+                    if (dist <= 28f)
+                    {
+                        _captureElapsed += Time.deltaTime;
+                        if (_captureElapsed >= CaptureDurationSeconds)
+                        {
+                            SpotState wonSpot = _captureSpot;
+                            GangState def = _captureDefender;
+                            _captureSpot = null;
+                            _captureDefender = null;
+                            _captureElapsed = 0f;
+
+                            string winnerId = TurfWarSystem.ResolveSpotWar(
+                                player, def, wonSpot, GangManager.Data, _rng, SafehousePatch.DefenseBonus());
+                            GangState winner = GangManager.GetGang(winnerId);
+                            VoicePlayer.PlayCue(winnerId == player.Id ? "turf_won" : "turf_lost");
+                            if (winnerId != player.Id && player.Crew.Count > 0)
+                            {
+                                var injured = player.Crew[_rng.Next(player.Crew.Count)];
+                                injured.UnavailableDays = 2;
+                                GangNotifications.Push("Crew Injured", injured.Name + " was injured in the turf fight (out 2 days).", NotificationKind.Warn);
+                            }
+                            GangNotifications.Push(
+                                winnerId == player.Id ? "Block Captured!" : "Capture Failed!",
+                                (winner != null ? winner.Name : winnerId) + " took spot " + wonSpot.Id + ".",
+                                winnerId == player.Id ? NotificationKind.Good : NotificationKind.Bad);
+                            GangMod.UI.MapOverlay.Refresh();
+                        }
+                    }
+                    else
+                    {
+                        _captureSpot = null;
+                        _captureDefender = null;
+                        _captureElapsed = 0f;
+                        GangNotifications.Push("Capture Aborted", "You left the contested block before securing it.", NotificationKind.Warn);
+                    }
+                }
+
+                // 5. Spawn Snitch NPC if a crew member flipped
+                if (player != null && _snitchNpc == null)
+                {
+                    foreach (var c in player.Crew)
+                    {
+                        if (c.IsSnitch)
+                        {
+                            _snitchMember = c;
+                            _snitchNpc = FindNearestAvailableNpc(pPos, 18f, 95f);
+                            if (_snitchNpc != null && _snitchNpc.Movement != null)
+                            {
+                                Vector3 pos = pPos + Player.Local.transform.right * 20f;
+                                _snitchNpc.Movement.Warp(pos);
+                                _snitchNpc.ShowWorldSpaceDialogue("Uh oh... you found out.", 8f);
+                            }
+                            break;
+                        }
+                    }
                 }
 
                 UpdateProximityPrompt(pPos);
@@ -186,6 +263,16 @@ namespace GangMod.Integration
                 {
                     _nearbyKind = NpcInteractionKind.BaseStash;
                     NearbyPromptText = "[E] Open Gang Stash & Ledger";
+                    return;
+                }
+            }
+
+            if (_snitchNpc != null && _snitchMember != null)
+            {
+                if (Vector3.Distance(pPos, _snitchNpc.transform.position) <= 3.5f)
+                {
+                    _nearbyKind = NpcInteractionKind.SnitchConfrontation;
+                    NearbyPromptText = "[E] Confront Informant (" + _snitchMember.Name + ")";
                     return;
                 }
             }
@@ -302,6 +389,12 @@ namespace GangMod.Integration
                     DialogueOpen = true;
                     break;
 
+                case NpcInteractionKind.SnitchConfrontation:
+                    DialogueSpeaker = _snitchMember != null ? _snitchMember.Name + " (Informant)" : "Informant";
+                    DialogueText = "\"Wait—don't shoot! The DEA squeezed me! They threatened to lock me up for 15 years!\"";
+                    DialogueOpen = true;
+                    break;
+
                 case NpcInteractionKind.QuestContact:
                     DialogueSpeaker = _activeContactName;
                     DialogueText = "\"Good, you showed up. You got the drop handled?\"";
@@ -323,7 +416,20 @@ namespace GangMod.Integration
                 if (Player.Local == null) return;
                 Vector3 pPos = Player.Local.transform.position;
 
-                if (_bribeCopNpc != null)
+                if (_captureSpot != null)
+                {
+                    float pct = Mathf.Clamp01(_captureElapsed / CaptureDurationSeconds) * 100f;
+                    GUI.Box(new Rect(Screen.width / 2f - 185f, 54f, 370f, 32f),
+                        "Holding Block: " + pct.ToString("0") + "% (" + (CaptureDurationSeconds - _captureElapsed).ToString("0") + "s left)");
+                }
+
+                if (_snitchNpc != null && _snitchMember != null)
+                {
+                    float dist = Vector3.Distance(pPos, _snitchNpc.transform.position);
+                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
+                        "Track Down Informant " + _snitchMember.Name + " (" + dist.ToString("0") + "m)");
+                }
+                else if (_bribeCopNpc != null)
                 {
                     float dist = Vector3.Distance(pPos, _bribeCopNpc.transform.position);
                     GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
@@ -534,10 +640,11 @@ namespace GangMod.Integration
                     break;
 
                 case NpcInteractionKind.PoliceBribeMeet:
+                    double nightMult = GameBridge.IsNightTime() ? 1.5 : 1.0;
                     if (GUILayout.Button("1. [Quiet Hand-off] \"Here's $150. Lose our file (-35 Heat).\""))
-                        ResolvePoliceBribe(150f, 35f, 0.10);
+                        ResolvePoliceBribe(150f, 35f, 0.10 * nightMult);
                     if (GUILayout.Button("2. [Big Envelope] \"Take $300 and wipe our Heat to 0.\""))
-                        ResolvePoliceBribe(300f, 100f, 0.05);
+                        ResolvePoliceBribe(300f, 100f, 0.05 * nightMult);
                     if (GUILayout.Button("3. \"You sure the DEA ain't watching this block?\""))
                     {
                         CurrentDialogueKind = NpcInteractionKind.PoliceBribeCheck;
@@ -557,6 +664,37 @@ namespace GangMod.Integration
                     {
                         DialogueOpen = false;
                         _bribeCopNpc = null;
+                    }
+                    break;
+
+                case NpcInteractionKind.SnitchConfrontation:
+                    if (GUILayout.Button("1. \"Take $150 and skip town. Never come back.\""))
+                    {
+                        DialogueOpen = false;
+                        var p = GangManager.GetPlayerGang();
+                        if (p != null && _snitchMember != null)
+                        {
+                            if (p.Cash >= 150f) p.Cash -= 150f;
+                            p.Crew.Remove(_snitchMember);
+                            p.Members = Math.Max(1, p.Members - 1);
+                            GangNotifications.Push("Informant Paid Off", _snitchMember.Name + " left town.", NotificationKind.Good);
+                        }
+                        _snitchNpc = null;
+                        _snitchMember = null;
+                    }
+                    if (GUILayout.Button("2. \"You're out of the crew. Get off my block.\""))
+                    {
+                        DialogueOpen = false;
+                        var p = GangManager.GetPlayerGang();
+                        if (p != null && _snitchMember != null)
+                        {
+                            p.Crew.Remove(_snitchMember);
+                            p.Members = Math.Max(1, p.Members - 1);
+                            GangManager.AddHeat(p, 10f);
+                            GangNotifications.Push("Informant Cut Loose", _snitchMember.Name + " was kicked out (+10 Heat).", NotificationKind.Warn);
+                        }
+                        _snitchNpc = null;
+                        _snitchMember = null;
                     }
                     break;
 
@@ -688,6 +826,7 @@ namespace GangMod.Integration
 
             player.Crew.Add(new CrewMemberState { Name = cName, Role = role, Loyalty = 85f, DailyCut = 25f });
             _crewNpcs.Add((_recruitCandidateNpc, role));
+            GameBridge.TintNpcToGang(_recruitCandidateNpc, player.ColorHex);
             _recruitCandidateNpc.ShowWorldSpaceDialogue("I'm in. Ready to work as " + role + "!", 6f);
             GameBridge.TrySendNpcSms(_recruitCandidateNpc, "Signed on as your " + role + ". Keep payroll steady and I got your back.");
             GangNotifications.Push("Recruited " + cName, cName + " joined as " + role + ".", NotificationKind.Good);
@@ -851,7 +990,18 @@ namespace GangMod.Integration
             return true;
         }
 
-        public static void SpawnHostileEncounter(int count = 2)
+        public static void StartSpotCapture(SpotState spot, GangState defender)
+        {
+            if (Player.Local == null || spot == null) return;
+            _captureSpot = spot;
+            _captureDefender = defender;
+            _captureCenter = Player.Local.transform.position;
+            _captureElapsed = 0f;
+            SpawnHostileEncounter(3, defender != null ? defender.ColorHex : null);
+            GangNotifications.Push("Turf War Started!", "Hold the block for 30s while fighting off rivals!", NotificationKind.Warn);
+        }
+
+        public static void SpawnHostileEncounter(int count = 2, string rivalColorHex = null)
         {
             try
             {
@@ -865,7 +1015,9 @@ namespace GangMod.Integration
                         Vector3 spawnPos = pPos + Player.Local.transform.forward * 14f + new Vector3(i * 2.5f - 1.5f, 0f, 0f);
                         var goon = pool.SpawnGoon(spawnPos);
                         if (goon != null)
+                        {
                             goon.AttackEntity(Player.Local.Cast<Il2CppScheduleOne.Combat.ICombatTargetable>());
+                        }
                     }
                 }
             }

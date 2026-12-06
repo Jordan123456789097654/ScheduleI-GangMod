@@ -301,8 +301,9 @@ namespace GangMod.UI
 
             GUILayout.Label("Members: " + player.Members + " / " + GangManager.Config.MembersCap +
                             "  (Combat Power: " + GangManager.GetCombatPower(player).ToString("0.0") + ")");
-            GUILayout.Label("Gang Cash: $" + player.Cash.ToString("0.00") +
-                            "  |  Player Cash: $" + GameBridge.GetPlayerCash().ToString("0.00") +
+            GUILayout.Label("Clean Cash: $" + player.Cash.ToString("0.00") +
+                            "  |  Dirty Cash: $" + player.DirtyCash.ToString("0.00") +
+                            "  |  Wallet: $" + GameBridge.GetPlayerCash().ToString("0.00") +
                             "  (+$" + dailyIncome.ToString("0") + "/d)");
             GUILayout.Label("Police Heat: <b>" + player.Heat.ToString("0") + "/100</b> | Rep: " +
                             player.Reputation.ToString("0.0") + " | Districts: " + player.DistrictIds.Count, RichLabel());
@@ -317,7 +318,26 @@ namespace GangMod.UI
             else
             {
                 foreach (var c in player.Crew)
-                    GUILayout.Label("  • " + c.Name + " [" + c.Role + "] — Loyalty: " + c.Loyalty.ToString("0") + "%");
+                {
+                    if (c.UnavailableDays > 0)
+                    {
+                        GUILayout.BeginHorizontal();
+                        GUILayout.Label("  • " + c.Name + " [" + c.Role + "] — INJURED/JAILED (" + c.UnavailableDays + "d left)");
+                        if (GUILayout.Button("Bail ($100)", GUILayout.Width(85)))
+                        {
+                            if (GangManager.BailOutCrewMember(player, c, 100f))
+                                GangNotifications.Push("Crew Bailed Out", c.Name + " is back on the street.", NotificationKind.Good);
+                            else
+                                GangNotifications.Push("Bail Failed", "Need $100 clean gang cash.", NotificationKind.Warn);
+                        }
+                        GUILayout.EndHorizontal();
+                    }
+                    else
+                    {
+                        GUILayout.Label("  • " + c.Name + " [" + c.Role + "] — Loyalty: " + c.Loyalty.ToString("0") + "%" +
+                                        (c.IsSnitch ? " [SUSPECTED RAT]" : ""));
+                    }
+                }
             }
             DrawRoleRow("Dealers (+$25/d)", ref player.Dealers, player);
             DrawRoleRow("Enforcers (+12% power)", ref player.Enforcers, player);
@@ -436,16 +456,8 @@ namespace GangMod.UI
                         GUI.enabled = !truced;
                         if (GUILayout.Button(truced ? "Truced" : (sOwner == null ? "Claim" : "Attack"), GUILayout.Width(80)))
                         {
-                            string winnerId = TurfWarSystem.ResolveSpotWar(
-                                player, sOwner, spot, GangManager.Data, _rng, SafehousePatch.DefenseBonus());
-                            GangState winner = GangManager.GetGang(winnerId);
-                            WorldNpcDirector.SpawnHostileEncounter(2);
-                            VoicePlayer.PlayCue(winnerId == player.Id ? "turf_won" : "turf_lost");
-                            GangNotifications.Push(
-                                winnerId == player.Id ? "Turf Won!" : "Turf Lost",
-                                (winner != null ? winner.Name : winnerId) + " claimed spot " + spot.Id + " in " + d.DisplayName + ".",
-                                winnerId == player.Id ? NotificationKind.Good : NotificationKind.Bad);
-                            MapOverlay.Refresh();
+                            WorldNpcDirector.StartSpotCapture(spot, sOwner);
+                            _windowVisible = false;
                         }
                         GUI.enabled = true;
                     }
@@ -624,6 +636,14 @@ namespace GangMod.UI
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Launder $200 Dirty Cash (-15% fee)"))
+            {
+                float clean = GangManager.LaunderDirtyCash(player, 200f);
+                if (clean > 0f)
+                    GangNotifications.Push("Cash Laundered", "Laundered into $" + clean.ToString("0") + " clean cash (+4 Heat).", NotificationKind.Good);
+                else
+                    GangNotifications.Push("No Dirty Cash", "You have no dirty cash to launder.", NotificationKind.Warn);
+            }
             if (GUILayout.Button("Store 1 Hotbar Item"))
             {
                 if (GameBridge.TryConsumeOneHotbarItem() && SafehousePatch.StoreProduct(1))

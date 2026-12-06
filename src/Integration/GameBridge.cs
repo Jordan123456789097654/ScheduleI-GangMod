@@ -16,6 +16,43 @@ namespace GangMod.Integration
     /// </summary>
     public static class GameBridge
     {
+        public static bool IsNightTime()
+        {
+            try
+            {
+                return Il2CppScheduleOne.GameTime.TimeManager.Instance != null &&
+                       Il2CppScheduleOne.GameTime.TimeManager.Instance.IsNight;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void TintNpcToGang(NPC npc, string colorHex)
+        {
+            try
+            {
+                if (npc == null || string.IsNullOrEmpty(colorHex)) return;
+                if (!ColorUtility.TryParseHtmlString(colorHex, out Color gangColor)) return;
+
+                var renderers = npc.GetComponentsInChildren<Renderer>(true);
+                if (renderers == null) return;
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null || r.material == null) continue;
+                    // Tint torso/clothing renderers slightly toward gang color while preserving skin/eyes
+                    string n = r.gameObject.name.ToLowerInvariant();
+                    if (n.Contains("shirt") || n.Contains("jacket") || n.Contains("hoodie") || n.Contains("torso") || n.Contains("top"))
+                    {
+                        r.material.color = Color.Lerp(r.material.color, gangColor, 0.75f);
+                    }
+                }
+            }
+            catch { }
+        }
+
         public static bool IsPhoneOpen()
         {
             try
