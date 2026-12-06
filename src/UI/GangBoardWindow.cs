@@ -48,6 +48,12 @@ namespace GangMod.UI
 
         public bool IsOpen => _windowVisible;
 
+        public void OpenDarkChirp()
+        {
+            _tabIndex = 1;
+            Open();
+        }
+
         public void Open()
         {
             _windowVisible = true;
@@ -82,7 +88,7 @@ namespace GangMod.UI
             DrawToasts();
             MapOverlay.DrawLiveOverlay(_showMapOverlay || GameBridge.IsPhoneMapOpen());
 
-            if (!_windowVisible && GameBridge.IsPhoneOpen())
+            if (!_windowVisible && !PhoneAppInjector.Injected && GameBridge.IsPhoneOpen())
             {
                 SafeRunner.Run("GangBoardWindow.PhoneButton", () =>
                 {

@@ -66,6 +66,8 @@ namespace GangMod
                 };
 
                 WorldNpcDirector.OnOpenGangBoardRequested = () => _board.Open();
+                PhoneAppInjector.OnOpenGangBoard = () => _board.Open();
+                PhoneAppInjector.OnOpenDarkChirp = () => _board.OpenDarkChirp();
                 GangNotifications.OnPushed = GameBridge.SendNativeNotification;
 
                 HarmonyInstance.PatchAll(typeof(Plugin).Assembly);
