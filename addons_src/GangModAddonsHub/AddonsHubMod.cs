@@ -4,7 +4,9 @@ using GangMod.Core;
 using GangMod.Integration;
 using GangMod.Systems;
 using HarmonyLib;
+using Il2CppScheduleOne;
 using Il2CppScheduleOne.GameTime;
+using Il2CppScheduleOne.ItemFramework;
 using Il2CppScheduleOne.Money;
 using Il2CppScheduleOne.ObjectScripts;
 using Il2CppScheduleOne.Persistence;
@@ -32,10 +34,13 @@ namespace GangModAddonsHub
         private bool _neverWanted;
         private bool _freezeTime;
 
-        // Vehicle & Travel state
+        // Vehicle, Travel & Items state
         private bool _vehicleBoost;
         private Vector2 _vehicleScroll;
         private Vector2 _travelScroll;
+        private Vector2 _itemsScroll;
+        private int _itemQty = 1;
+        private int _itemCatFilter; // 0=All, 1=Product, 2=Consumable, 3=Equipment, 4=Other
         private readonly List<(string name, Vector3 pos)> _savedPins = new List<(string, Vector3)>();
 
         // War & Lay Low state
@@ -54,9 +59,8 @@ namespace GangModAddonsHub
 
         private static readonly string[] Tabs =
         {
-            "Player", "Money", "World",
-            "Travel", "Police", "Vehicles",
-            "Grow/Mix", "War/Gang", "Perks/Keys"
+            "Player", "Money", "World", "Travel", "Items",
+            "Police", "Vehicles", "Grow/Mix", "War/Gang", "Perks/Keys"
         };
 
         private static readonly KeyCode[] RebindCandidates =
@@ -182,13 +186,13 @@ namespace GangModAddonsHub
             {
                 GUILayout.BeginVertical();
 
-                // 3 rows of 3 tabs for clean readability
-                for (int row = 0; row < 3; row++)
+                // 2 rows of 5 tabs for clean readability
+                for (int row = 0; row < 2; row++)
                 {
                     GUILayout.BeginHorizontal();
-                    for (int col = 0; col < 3; col++)
+                    for (int col = 0; col < 5; col++)
                     {
-                        int idx = row * 3 + col;
+                        int idx = row * 5 + col;
                         if (GUILayout.Toggle(_tab == idx, Tabs[idx], "Button")) _tab = idx;
                     }
                     GUILayout.EndHorizontal();
@@ -202,11 +206,12 @@ namespace GangModAddonsHub
                     case 1: DrawMoneyTab(); break;
                     case 2: DrawWorldTab(); break;
                     case 3: DrawFastTravelTab(); break;
-                    case 4: DrawPoliceTab(); break;
-                    case 5: DrawVehiclesTab(); break;
-                    case 6: DrawProductionTab(); break;
-                    case 7: DrawWarGangTab(); break;
-                    case 8: DrawPerksAndKeysTab(); break;
+                    case 4: DrawItemsTab(); break;
+                    case 5: DrawPoliceTab(); break;
+                    case 6: DrawVehiclesTab(); break;
+                    case 7: DrawProductionTab(); break;
+                    case 8: DrawWarGangTab(); break;
+                    case 9: DrawPerksAndKeysTab(); break;
                 }
 
                 GUILayout.FlexibleSpace();
@@ -379,6 +384,85 @@ namespace GangModAddonsHub
                 GUILayout.Label("Properties unavailable.");
             }
             GUILayout.EndScrollView();
+        }
+
+        private void DrawItemsTab()
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Qty: " + _itemQty, GUILayout.Width(58));
+            if (GUILayout.Button("1x")) _itemQty = 1;
+            if (GUILayout.Button("5x")) _itemQty = 5;
+            if (GUILayout.Button("10x")) _itemQty = 10;
+            if (GUILayout.Button("20x")) _itemQty = 20;
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            string[] cats = { "All", "Product", "Consumable", "Equipment", "Other" };
+            for (int c = 0; c < cats.Length; c++)
+            {
+                if (GUILayout.Toggle(_itemCatFilter == c, cats[c], "Button")) _itemCatFilter = c;
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+            _itemsScroll = GUILayout.BeginScrollView(_itemsScroll, GUILayout.Height(300));
+            try
+            {
+                var items = Registry.Instance != null ? Registry.Instance.GetAllItems() : null;
+                if (items != null && items.Count > 0)
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        var def = items[i];
+                        if (def == null) continue;
+
+                        if (_itemCatFilter != 0)
+                        {
+                            string catName = def.Category.ToString();
+                            bool match = _itemCatFilter switch
+                            {
+                                1 => catName.Contains("Product", StringComparison.OrdinalIgnoreCase),
+                                2 => catName.Contains("Consumable", StringComparison.OrdinalIgnoreCase),
+                                3 => catName.Contains("Equipment", StringComparison.OrdinalIgnoreCase) || catName.Contains("Tool", StringComparison.OrdinalIgnoreCase),
+                                _ => !catName.Contains("Product", StringComparison.OrdinalIgnoreCase) &&
+                                     !catName.Contains("Consumable", StringComparison.OrdinalIgnoreCase) &&
+                                     !catName.Contains("Equipment", StringComparison.OrdinalIgnoreCase) &&
+                                     !catName.Contains("Tool", StringComparison.OrdinalIgnoreCase)
+                            };
+                            if (!match) continue;
+                        }
+
+                        string label = string.IsNullOrEmpty(def.Name) ? def.ID : def.Name;
+                        if (GUILayout.Button("+ " + _itemQty + "x " + label))
+                        {
+                            GiveItemToPlayer(def, _itemQty);
+                        }
+                    }
+                }
+                else
+                {
+                    GUILayout.Label("Load a save to browse items.");
+                }
+            }
+            catch
+            {
+                GUILayout.Label("Item Registry unavailable.");
+            }
+            GUILayout.EndScrollView();
+        }
+
+        private static void GiveItemToPlayer(ItemDefinition def, int qty)
+        {
+            try
+            {
+                if (PlayerInventory.Instance == null || def == null) return;
+                var inst = def.GetDefaultInstance(qty);
+                if (inst == null) return;
+                PlayerInventory.Instance.AddItemToInventory(inst);
+                string label = string.IsNullOrEmpty(def.Name) ? def.ID : def.Name;
+                GangNotifications.Push("Item Given", "Added " + qty + "x " + label + " to inventory.", NotificationKind.Good);
+            }
+            catch { }
         }
 
         private void DrawPoliceTab()
