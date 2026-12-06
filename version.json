@@ -1,6 +1,6 @@
 {
   "version": "0.1.0",
-  "changelog": "Initial release: Gang Board (F8), Territory Map (F9), Member Roles, Police Heat & Bribes, Rival AI, Tamper Protection, and 9 Community Addons.",
+  "changelog": "Initial release: Gang Board (F8), Territory Map (F9), Crew Roles (Dealers/Enforcers/Lookouts), Police Heat & Bribes, Active Rival AI, Full Schedule I Backup & Restore, Custom Keybinds (F11), and 9 Community Addons (GTA5-style Mod Menu, Vehicle Spawner, Instant Grow/Mix, War Spawner, Rich Events, Payday Bonus, Bounty Hunter, Fast Heat Cooldown).",
   "downloadUrl": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest/download/GangMod.dll",
   "installerUrl": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest/download/ScheduleI-GangMod-Installer.exe",
   "releasePage": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest"
