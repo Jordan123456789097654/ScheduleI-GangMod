@@ -27,7 +27,6 @@ namespace GangMod.UI
         private Vector2 _scrollPos;
 
         private float _safehouseCashAmount = 100f;
-        private string _safehouseIdInput = "Safehouse_Main";
 
         private static readonly string[] NamePresets =
         {
@@ -41,6 +40,19 @@ namespace GangMod.UI
 
         public bool IsOpen => _windowVisible;
 
+        public void Open()
+        {
+            _windowVisible = true;
+            if (GangManager.IsUnlocked() && GangManager.GetPlayerGang() == null)
+            {
+                _form.Open();
+                _form.StartingMembers = 2;
+                _form.StartingCash = 200f;
+                if (string.IsNullOrWhiteSpace(_form.Name))
+                    _form.Name = NamePresets[0];
+            }
+        }
+
         public void Toggle()
         {
             if (_windowVisible)
@@ -49,14 +61,7 @@ namespace GangMod.UI
                 _form.Close();
                 return;
             }
-
-            _windowVisible = true;
-            if (GangManager.IsUnlocked() && GangManager.GetPlayerGang() == null)
-            {
-                _form.Open();
-                if (string.IsNullOrWhiteSpace(_form.Name))
-                    _form.Name = NamePresets[0];
-            }
+            Open();
         }
 
         public void ToggleMapOverlay()
@@ -69,10 +74,21 @@ namespace GangMod.UI
             DrawToasts();
             MapOverlay.DrawLiveOverlay(_showMapOverlay || GameBridge.IsPhoneMapOpen());
 
+            if (!_windowVisible && GangManager.IsUnlocked() && GameBridge.IsPhoneOpen())
+            {
+                SafeRunner.Run("GangBoardWindow.PhoneButton", () =>
+                {
+                    if (GUI.Button(new Rect(Screen.width - 210f, Screen.height - 64f, 190f, 40f), "Open Gang Board"))
+                    {
+                        Open();
+                    }
+                });
+            }
+
             if (!_windowVisible) return;
             SafeRunner.Run("GangBoardWindow.Draw", () =>
             {
-                _windowRect = GUI.Window(WindowId, _windowRect, (GUI.WindowFunction)DrawWindow, "Schedule I — Gang Board (F8)");
+                _windowRect = GUI.Window(WindowId, _windowRect, (GUI.WindowFunction)DrawWindow, "Gang Board");
             });
         }
 
@@ -136,20 +152,13 @@ namespace GangMod.UI
             GUILayout.Label("<b>Gang Board Locked</b>", RichLabel());
             GUILayout.Space(6);
             GUILayout.Label("Reach $" + GangManager.Config.UnlockCashThreshold.ToString("0") +
-                            " cash and accept your childhood friend's offer to unlock the Gang Board.");
+                            " cash and meet your childhood friend at the hangout spot to start your gang.");
             GUILayout.Space(12);
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Unlock Now (Manual)"))
-            {
-                FriendUnlockPatch.OnAccept();
-                _form.Open();
-            }
             if (GUILayout.Button("Close"))
             {
                 Toggle();
             }
-            GUILayout.EndHorizontal();
         }
 
         private void DrawCreateGangView()
@@ -225,23 +234,7 @@ namespace GangMod.UI
             GUILayout.Label("Selected: " + _form.ColorHex);
 
             GUILayout.Space(4);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Starting members: <b>" + _form.StartingMembers + "</b> (1-" + GangManager.Config.MembersCap + ")", RichLabel());
-            if (GUILayout.Button("-1", GUILayout.Width(40)))
-                _form.StartingMembers = Math.Max(1, _form.StartingMembers - 1);
-            if (GUILayout.Button("+1", GUILayout.Width(40)))
-                _form.StartingMembers = Math.Min(GangManager.Config.MembersCap, _form.StartingMembers + 1);
-            GUILayout.EndHorizontal();
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Starting cash: <b>$" + _form.StartingCash.ToString("0") + "</b>", RichLabel());
-            if (GUILayout.Button("-$50", GUILayout.Width(50)))
-                _form.StartingCash = Math.Max(0f, _form.StartingCash - 50f);
-            if (GUILayout.Button("+$50", GUILayout.Width(50)))
-                _form.StartingCash += 50f;
-            if (GUILayout.Button("+$100", GUILayout.Width(55)))
-                _form.StartingCash += 100f;
-            GUILayout.EndHorizontal();
+            GUILayout.Label("Starting crew: <b>2 members</b> (You + Childhood Friend) | Buy-in: <b>$200</b>", RichLabel());
 
             GUILayout.Space(8);
             foreach (string error in _form.Errors)
@@ -348,11 +341,6 @@ namespace GangMod.UI
                 else
                     GangNotifications.Push("Bribe Failed", "Need $150 gang cash and Heat > 0.", NotificationKind.Warn);
             }
-            if (GUILayout.Button("Advance 1 Day"))
-            {
-                GangManager.AdvanceFullDay(_rng);
-                MapOverlay.Refresh();
-            }
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -433,7 +421,7 @@ namespace GangMod.UI
                             string winnerId = TurfWarSystem.ResolveSpotWar(
                                 player, sOwner, spot, GangManager.Data, _rng, SafehousePatch.DefenseBonus());
                             GangState winner = GangManager.GetGang(winnerId);
-                            GameBridge.TryTriggerLiveAmbushOrFight();
+                            WorldNpcDirector.SpawnHostileEncounter(2);
                             VoicePlayer.PlayCue(winnerId == player.Id ? "turf_won" : "turf_lost");
                             GangNotifications.Push(
                                 winnerId == player.Id ? "Turf Won!" : "Turf Lost",
@@ -460,65 +448,19 @@ namespace GangMod.UI
                 if (rival.IsPlayerGang) continue;
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(rival.Name + " (Cash: $" + rival.Cash.ToString("0") + ")");
-                if (GUILayout.Button("Deal ($150)", GUILayout.Width(100)))
+                if (GUILayout.Button("Meet Courier ($150)", GUILayout.Width(135)))
                 {
-                    var deal = BackdoorSystem.AttemptDeal(player, rival, 150f, GangManager.Config, _rng);
-                    if (deal.Success)
+                    if (WorldNpcDirector.ScheduleBackdoorContact(rival.Id, rival.Name, 150f))
                     {
-                        GangNotifications.Push("Backdoor Deal", "Made $150 with " + rival.Name + ".", NotificationKind.Good);
+                        _windowVisible = false;
+                        GangNotifications.Push("Backdoor Meet", "Go meet " + rival.Name + " Courier in person.", NotificationKind.Info);
                     }
                     else
                     {
-                        var exp = BackdoorSystem.ApplyExposure(player, rival, deal.ExposedBy, GangManager.Data, _rng);
-                        GangNotifications.Push(
-                            "Deal Exposed!",
-                            "Exposed by " + exp.ExposedBy + " during deal with " + rival.Name +
-                            (exp.CashLost > 0f ? " (-$" + exp.CashLost.ToString("0") + ")" : ""),
-                            NotificationKind.Bad);
+                        GangNotifications.Push("Unavailable", "No NPC contact available nearby right now.", NotificationKind.Warn);
                     }
                 }
                 GUILayout.EndHorizontal();
-            }
-
-            GUILayout.Space(10);
-            GUILayout.Label("<b>Travel & Risk Checks</b>", RichLabel());
-            if (GUILayout.Button("Run Trip Ambush Check"))
-            {
-                GangState ambusher = null;
-                foreach (var g in GangManager.AllGangs())
-                {
-                    if (!g.IsPlayerGang && !DiplomacySystem.AreTruced(player.Id, g.Id, GangManager.Data))
-                    {
-                        ambusher = g;
-                        break;
-                    }
-                }
-                var res = AmbushSystem.ProcessAmbush(ambusher, player, GangManager.Config, _rng);
-                if (res.Outcome == AmbushOutcome.NoAmbush)
-                    GangNotifications.Push("Safe Trip", "No ambush on this trip.", NotificationKind.Info);
-                else if (res.Outcome == AmbushOutcome.Avoided)
-                    GangNotifications.Push("Ambush Avoided", "Dodged an ambush!", NotificationKind.Good);
-                else if (res.Outcome == AmbushOutcome.PlayerWon)
-                {
-                    GameBridge.TryTriggerLiveAmbushOrFight();
-                    VoicePlayer.PlayCue("ambush_win");
-                    GangNotifications.Push("Ambush Repelled!", "Fought off the ambushers!", NotificationKind.Good);
-                }
-                else
-                {
-                    GameBridge.TryTriggerLiveAmbushOrFight();
-                    VoicePlayer.PlayCue("ambush_loss");
-                    GangNotifications.Push("Ambushed!", "Lost $" + res.PlayerCashLost.ToString("0") + " and " + res.PlayerMembersLost + " member(s).", NotificationKind.Bad);
-                }
-            }
-
-            if (GUILayout.Button("Simulate Failed Raid (Severity 0.5)"))
-            {
-                var rf = RaidSystem.ApplyRaidFailure(player, GangManager.Data, GangManager.Config, 0.5f, _rng);
-                GangNotifications.Push("Raid Failed",
-                    "Lost " + rf.MembersLost + " members, $" + rf.CashLost.ToString("0") + ", " + rf.SpotIdsLost.Count + " spots.",
-                    NotificationKind.Bad);
-                MapOverlay.Refresh();
             }
         }
 
@@ -605,15 +547,7 @@ namespace GangMod.UI
                     // Ignore if Property.OwnedProperties is not available yet
                 }
 
-                GUILayout.Label("Or designate manual fallback:");
-                if (GUILayout.Button("Designate '" + _safehouseIdInput + "' (Owned)"))
-                {
-                    if (!string.IsNullOrWhiteSpace(_safehouseIdInput) &&
-                        SafehousePatch.Designate(_safehouseIdInput.Trim(), false, 0f))
-                    {
-                        GangNotifications.Push("Safehouse Set", _safehouseIdInput.Trim() + " is now your gang safehouse.", NotificationKind.Good);
-                    }
-                }
+                GUILayout.Label("Buy a property in Schedule I first to designate it as your Safehouse.");
                 return;
             }
 
@@ -688,27 +622,18 @@ namespace GangMod.UI
                 {
                     GUILayout.BeginHorizontal();
                     GUILayout.Label("- " + q.ObjectiveText + " ($" + q.RewardCash.ToString("0") + ")");
-                    if (GUILayout.Button("Complete", GUILayout.Width(80)))
+                    if (GUILayout.Button("Meet Contact", GUILayout.Width(105)))
                     {
-                        var reward = SideQuestSystem.CompleteQuest(q.Id);
-                        if (reward != null && player != null)
+                        if (WorldNpcDirector.ScheduleQuestContact(q.Id, q.ObjectiveText))
                         {
-                            player.Cash += reward.CashReward;
-                            player.Reputation = Mathf.Clamp(player.Reputation + reward.ReputationChange, -100f, 100f);
-                            GangNotifications.Push("Quest Complete", q.ObjectiveText + " (+$" + reward.CashReward.ToString("0") + ")", NotificationKind.Good);
+                            _windowVisible = false;
+                        }
+                        else
+                        {
+                            GangNotifications.Push("Unavailable", "No contact nearby right now.", NotificationKind.Warn);
                         }
                     }
                     GUILayout.EndHorizontal();
-                }
-            }
-
-            if (GUILayout.Button("Generate New Side Quest"))
-            {
-                GangManager.SeedStarterQuestsIfEmpty(_rng);
-                if (SideQuestSystem.GetAllActiveQuests().Count == activeQuests.Count)
-                {
-                    string giver = player != null ? player.Id : "friend";
-                    SideQuestSystem.AddQuest(giver, "Run a supply drop without getting spotted", 250f, 8f);
                 }
             }
 

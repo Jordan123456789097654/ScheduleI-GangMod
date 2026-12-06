@@ -16,6 +16,32 @@ namespace GangMod.Integration
     /// </summary>
     public static class GameBridge
     {
+        public static bool IsPhoneOpen()
+        {
+            try
+            {
+                return Il2CppScheduleOne.UI.Phone.Phone.Instance != null &&
+                       Il2CppScheduleOne.UI.Phone.Phone.Instance.IsOpen;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void SendNativeNotification(string title, string subtitle)
+        {
+            try
+            {
+                if (Il2CppScheduleOne.UI.NotificationsManager.Instance != null)
+                {
+                    Il2CppScheduleOne.UI.NotificationsManager.Instance.SendNotification(
+                        title, subtitle, null, 6f, true);
+                }
+            }
+            catch { }
+        }
+
         public static bool IsPhoneMapOpen()
         {
             try

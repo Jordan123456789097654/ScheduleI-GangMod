@@ -32,10 +32,12 @@ namespace GangMod.Core
         private static readonly List<GangNotification> _history = new List<GangNotification>();
         private static readonly List<GangNotification> _toasts = new List<GangNotification>();
 
+        public static Action<string, string> OnPushed;
         public static IReadOnlyList<GangNotification> History => _history.AsReadOnly();
 
         public static void Push(string title, string message, NotificationKind kind = NotificationKind.Info, float currentRealtime = -1f)
         {
+            try { OnPushed?.Invoke(title ?? "Gang Update", message ?? ""); } catch { }
             var item = new GangNotification
             {
                 Title = title ?? "Gang Update",
