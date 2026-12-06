@@ -309,13 +309,22 @@ namespace GangMod.UI
             GUILayout.Label("Safehouse: " + (string.IsNullOrEmpty(player.SafehouseId) ? "None" : player.SafehouseId + " (+" + (SafehousePatch.DefenseBonus() * 100f).ToString("0") + "% def)"));
 
             GUILayout.Space(6);
-            GUILayout.Label("<b>Crew Roles</b> (Unassigned: " + GangManager.UnassignedMembers(player) + ")", RichLabel());
+            GUILayout.Label("<b>Crew Roster & Payroll</b> ($" + ((player.Members - 1) * 25) + "/day)", RichLabel());
+            if (player.Crew.Count == 0)
+            {
+                GUILayout.Label("  Walk up to street NPCs and press [E] to recruit named crew members.");
+            }
+            else
+            {
+                foreach (var c in player.Crew)
+                    GUILayout.Label("  • " + c.Name + " [" + c.Role + "] — Loyalty: " + c.Loyalty.ToString("0") + "%");
+            }
             DrawRoleRow("Dealers (+$25/d)", ref player.Dealers, player);
             DrawRoleRow("Enforcers (+12% power)", ref player.Enforcers, player);
             DrawRoleRow("Lookouts (-5% risk)", ref player.Lookouts, player);
 
             GUILayout.Space(6);
-            GUILayout.Label("<b>Quick Actions & Cash Sync</b>", RichLabel());
+            GUILayout.Label("<b>Actions & Cash Sync</b>", RichLabel());
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Recruit ($100)"))
             {
@@ -479,10 +488,17 @@ namespace GangMod.UI
                 GUILayout.BeginHorizontal();
                 if (!truced)
                 {
-                    if (GUILayout.Button("Propose Truce"))
+                    if (GUILayout.Button("Request Sit-Down (Meet Boss)"))
                     {
-                        DiplomacySystem.ProposeTruce(player, rival, GangManager.Data);
-                        GangNotifications.Push("Truce Signed", "Truce active with " + rival.Name + ".", NotificationKind.Good);
+                        if (WorldNpcDirector.ScheduleSitDown(rival.Id, rival.Name))
+                        {
+                            _windowVisible = false;
+                            GangNotifications.Push("Sit-Down Set", "Meet " + rival.Name + " Boss in person to negotiate.", NotificationKind.Info);
+                        }
+                        else
+                        {
+                            GangNotifications.Push("Unavailable", "No NPC available for sit-down right now.", NotificationKind.Warn);
+                        }
                     }
                 }
                 else
@@ -492,11 +508,6 @@ namespace GangMod.UI
                         DiplomacySystem.BreakTruce(player, rival, GangManager.Data);
                         GangNotifications.Push("Truce Broken", "Truce with " + rival.Name + " ended!", NotificationKind.Warn);
                     }
-                }
-                if (GUILayout.Button("Form Alliance"))
-                {
-                    DiplomacySystem.FormAlliance(player, rival, GangManager.Data);
-                    GangNotifications.Push("Alliance Formed", "Allied with " + rival.Name + ".", NotificationKind.Good);
                 }
                 GUILayout.EndHorizontal();
                 GUILayout.Space(6);
@@ -547,7 +558,22 @@ namespace GangMod.UI
                     // Ignore if Property.OwnedProperties is not available yet
                 }
 
-                GUILayout.Label("Buy a property in Schedule I first to designate it as your Safehouse.");
+                if (GUILayout.Button("Set Current Location as Gang Base (Spawns Interior)"))
+                {
+                    if (Il2CppScheduleOne.PlayerScripts.Player.Local != null)
+                    {
+                        Vector3 pos = Il2CppScheduleOne.PlayerScripts.Player.Local.transform.position;
+                        player.HasCustomBase = true;
+                        player.BasePosX = pos.x;
+                        player.BasePosY = pos.y;
+                        player.BasePosZ = pos.z;
+                        SafehousePatch.Designate("Custom_Base", false, 0f);
+                        GameBridge.SpawnBaseInteriorProps(pos);
+                        GangNotifications.Push("Gang Base Set!", "Ops Table, Stash & Lamp placed at your location ([E] to open).", NotificationKind.Good);
+                    }
+                }
+
+                GUILayout.Label("Or buy a property in Schedule I to designate it as your Safehouse.");
                 return;
             }
 

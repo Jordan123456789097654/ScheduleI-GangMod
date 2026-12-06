@@ -7,6 +7,15 @@ namespace GangMod.Core
     // Keep this file stable: other sub-systems depend on these names.
 
     [Serializable]
+    public class CrewMemberState
+    {
+        public string Name;
+        public string Role;              // "Dealer", "Enforcer", "Lookout"
+        public float Loyalty = 80f;      // 0..100
+        public float DailyCut = 25f;
+    }
+
+    [Serializable]
     public class GangState
     {
         public string Id;
@@ -24,6 +33,11 @@ namespace GangMod.Core
         public List<string> DistrictIds = new List<string>();
         public List<string> SpotIds = new List<string>();
         public string SafehouseId;       // null if none
+        public bool HasCustomBase;
+        public float BasePosX;
+        public float BasePosY;
+        public float BasePosZ;
+        public List<CrewMemberState> Crew = new List<CrewMemberState>();
         public Dictionary<string, float> RelationToGang = new Dictionary<string, float>(); // gangId -> -100..100
     }
 
@@ -61,6 +75,7 @@ namespace GangMod.Core
     {
         public int Version = 1;
         public bool GangBoardUnlocked;
+        public bool FriendOfferDeclined;
         public List<GangState> Gangs = new List<GangState>();
         public List<DistrictState> Districts = new List<DistrictState>();
         public List<SpotState> Spots = new List<SpotState>();

@@ -42,6 +42,66 @@ namespace GangMod.Integration
             catch { }
         }
 
+        public static void TrySendNpcSms(NPC npc, string text)
+        {
+            try
+            {
+                if (npc != null && npc.MSGConversation != null)
+                {
+                    var msg = new Il2CppScheduleOne.Messaging.Message(
+                        text, Il2CppScheduleOne.Messaging.Message.ESenderType.Other, true, -1);
+                    npc.MSGConversation.SendMessage(msg, true, false);
+                    return;
+                }
+            }
+            catch { }
+
+            string sender = npc != null && !string.IsNullOrEmpty(npc.FirstName) ? npc.FirstName : "Gang Contact";
+            SendNativeNotification("SMS: " + sender, text);
+        }
+
+        private static GameObject _baseInteriorRoot;
+
+        public static void SpawnBaseInteriorProps(Vector3 pos)
+        {
+            try
+            {
+                if (_baseInteriorRoot != null)
+                    UnityEngine.Object.Destroy(_baseInteriorRoot);
+
+                _baseInteriorRoot = new GameObject("GangMod_BaseInterior");
+                _baseInteriorRoot.transform.position = pos;
+
+                // Ops / Ledger Table
+                CreateProp(_baseInteriorRoot.transform, PrimitiveType.Cube, new Vector3(0f, 0.45f, 0f), new Vector3(1.8f, 0.9f, 0.9f), new Color(0.28f, 0.18f, 0.11f));
+                // Cash Safe / Stash Box on table
+                CreateProp(_baseInteriorRoot.transform, PrimitiveType.Cube, new Vector3(-0.45f, 1.05f, 0f), new Vector3(0.45f, 0.32f, 0.35f), new Color(0.16f, 0.20f, 0.24f));
+                // Supply Crate next to table
+                CreateProp(_baseInteriorRoot.transform, PrimitiveType.Cube, new Vector3(1.35f, 0.35f, 0.2f), new Vector3(0.7f, 0.7f, 0.7f), new Color(0.36f, 0.26f, 0.14f));
+                // Warm overhead/desk Light
+                var lightObj = new GameObject("BaseLamp");
+                lightObj.transform.SetParent(_baseInteriorRoot.transform, false);
+                lightObj.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+                var l = lightObj.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.range = 7f;
+                l.intensity = 1.6f;
+                l.color = new Color(1f, 0.85f, 0.62f);
+            }
+            catch { }
+        }
+
+        private static void CreateProp(Transform parent, PrimitiveType type, Vector3 localPos, Vector3 scale, Color color)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            var rend = go.GetComponent<Renderer>();
+            if (rend != null && rend.material != null)
+                rend.material.color = color;
+        }
+
         public static bool IsPhoneMapOpen()
         {
             try

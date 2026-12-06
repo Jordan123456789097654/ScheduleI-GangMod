@@ -238,12 +238,41 @@ namespace GangMod.Systems
                 }
             }
 
-            // Members cap, role clamp, & daily heat decay pass
+            // Members cap, role clamp, payroll & loyalty, & daily heat decay pass
             foreach (var gang in Data.Gangs)
             {
                 if (gang.Members > cap)
                     gang.Members = cap;
                 ClampRoles(gang);
+
+                // Payroll & loyalty for player gang
+                if (gang.IsPlayerGang && gang.Members > 1)
+                {
+                    float payroll = (gang.Members - 1) * 25f;
+                    if (gang.Cash >= payroll)
+                    {
+                        gang.Cash -= payroll;
+                        foreach (var c in gang.Crew)
+                            c.Loyalty = Math.Min(100f, c.Loyalty + 3f);
+                    }
+                    else
+                    {
+                        gang.Cash = 0f;
+                        for (int i = gang.Crew.Count - 1; i >= 0; i--)
+                        {
+                            gang.Crew[i].Loyalty = Math.Max(0f, gang.Crew[i].Loyalty - 20f);
+                            if (gang.Crew[i].Loyalty <= 15f && gang.Members > 1)
+                            {
+                                string name = gang.Crew[i].Name;
+                                gang.Crew.RemoveAt(i);
+                                gang.Members--;
+                                AddHeat(gang, 12f);
+                                GangNotifications.Push("Crew Desertion!", name + " walked out over missed payroll and tipped off the cops!", NotificationKind.Bad);
+                            }
+                        }
+                        GangNotifications.Push("Missed Payroll", "Could not cover $" + payroll.ToString("0") + " crew cut — loyalty dropped!", NotificationKind.Warn);
+                    }
+                }
 
                 float decay = string.IsNullOrEmpty(gang.SafehouseId) ? 5f : 10f;
                 gang.Heat = Math.Max(0f, gang.Heat - decay);
