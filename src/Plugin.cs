@@ -1,14 +1,3 @@
-using System;
-using System.IO;
-using System.Text;
-using GangMod.Core;
-using GangMod.Integration;
-using GangMod.Patches;
-using GangMod.Systems;
-using GangMod.UI;
-using Il2CppScheduleOne.GameTime;
-using Il2CppScheduleOne.Money;
-using Il2CppScheduleOne.Persistence;
 using MelonLoader;
 using UnityEngine;
 
@@ -19,220 +8,48 @@ namespace GangMod
 {
     public class Plugin : MelonMod
     {
-        public const string ModVersion = "0.2.2";
+        public const string ModVersion = "0.2.3";
+        public static bool IsShutdown => true;
 
-        private readonly GangBoardWindow _board = new GangBoardWindow();
-        private readonly System.Random _rng = new System.Random();
-
-        private bool _wasGameLoaded;
-        private int _lastElapsedDays = -1;
-        private float _nextAutoSaveTime;
+        private bool _shutdownNoticeDismissed;
+        private Rect _shutdownRect = new Rect(Screen.width / 2f - 210f, Screen.height / 2f - 85f, 420f, 170f);
+        private const int ShutdownWindowId = 9990;
 
         public static string CurrentSaveId { get; private set; }
 
         public override void OnInitializeMelon()
         {
-            SafeRunner.Run("Plugin.OnInitializeMelon", () =>
-            {
-                string configPath = Path.Combine("UserData", "gangmod.json");
-                if (!File.Exists(configPath)) configPath = Path.Combine("Mods", "GangMod", "gangmod.json");
-                if (!File.Exists(configPath)) configPath = Path.Combine("GangMod", "gangmod.json");
-
-                GangConfig config = GangConfig.Load(configPath);
-                GangManager.Initialize(config);
-                GangKeybinds.Load();
-
-                CrashDump.FolderPath = Path.Combine("GangMod_CrashDumps");
-                CrashDump.StateSnapshot = () =>
-                {
-                    var player = GangManager.GetPlayerGang();
-                    var data = GangManager.Data;
-                    string baseInfo = "SaveId=" + (CurrentSaveId ?? "(none)") +
-                                      " | Unlocked=" + GangManager.IsUnlocked() +
-                                      " | Districts=" + (data != null ? data.Districts.Count : 0) +
-                                      " | Spots=" + (data != null ? data.Spots.Count : 0) +
-                                      " | Truces=" + (data != null ? data.ActiveTruces.Count : 0);
-                    if (player == null)
-                        return baseInfo + "\nPlayer Gang: (none)";
-
-                    return baseInfo +
-                           "\nPlayer Gang: " + player.Name + " (" + player.ColorHex + ")" +
-                           "\nMembers: " + player.Members + " (Dealers=" + player.Dealers +
-                           ", Enforcers=" + player.Enforcers + ", Lookouts=" + player.Lookouts + ")" +
-                           "\nCash: $" + player.Cash.ToString("0.00") +
-                           " | Heat: " + player.Heat.ToString("0") + "/100" +
-                           " | Rep: " + player.Reputation.ToString("0.0") +
-                           " | Safehouse: " + (player.SafehouseId ?? "(none)") +
-                           " | Owned Spots: " + player.SpotIds.Count;
-                };
-
-                WorldNpcDirector.OnOpenGangBoardRequested = () => _board.Open();
-                PhoneAppInjector.OnOpenGangBoard = () => _board.Open();
-                PhoneAppInjector.OnOpenDarkChirp = () => _board.OpenDarkChirp();
-                GangNotifications.OnPushed = GameBridge.SendNativeNotification;
-
-                HarmonyInstance.PatchAll(typeof(Plugin).Assembly);
-                if (!IntegrityGuard.Verify())
-                {
-                    MelonLogger.Error("GangMod integrity verification failed. Reinstall via the official installer.");
-                    return;
-                }
-                AutoUpdater.CheckForUpdateAsync(ModVersion);
-
-                MelonLogger.Msg("Schedule I Gang Mod v" + ModVersion + " loaded! Press F8 in-game to open the Gang Board.");
-            });
+            MelonLogger.Warning("====================================================");
+            MelonLogger.Warning("Schedule I Gang Mod has been shut down.");
+            MelonLogger.Warning("====================================================");
         }
 
         public override void OnUpdate()
         {
-            if (IntegrityGuard.TamperDetected) return;
-            SafeRunner.Run("Plugin.OnUpdate", () =>
-            {
-                AutoUpdater.FlushMainThreadNotifications();
-                if (Input.GetKeyDown(GangKeybinds.GangBoard))
-                {
-                    _board.Toggle();
-                }
-                if (Input.GetKeyDown(GangKeybinds.TerritoryMap))
-                {
-                    _board.ToggleMapOverlay();
-                }
-
-                bool isLoaded = false;
-                try
-                {
-                    isLoaded = LoadManager.Instance != null && LoadManager.Instance.IsGameLoaded;
-                }
-                catch
-                {
-                    isLoaded = false;
-                }
-
-                if (isLoaded && !_wasGameLoaded)
-                {
-                    OnGameLoaded();
-                }
-                else if (!isLoaded && _wasGameLoaded)
-                {
-                    OnGameUnloaded();
-                }
-                _wasGameLoaded = isLoaded;
-
-                if (!isLoaded) return;
-
-                PhoneAppInjector.TryEnsureInjected();
-
-                // Drive in-world NPCs (Friend at hangout, Crew, Rivals, Contacts)
-                float cashNow = MoneyManager.Instance != null ? MoneyManager.Instance.cashBalance : 0f;
-                WorldNpcDirector.Tick(cashNow);
-
-                // Periodic auto-save every 30s so gang progress is never lost on crash or quit
-                if (Time.unscaledTime >= _nextAutoSaveTime)
-                {
-                    _nextAutoSaveTime = Time.unscaledTime + 30f;
-                    SaveLoadPatch.SaveCurrent();
-                }
-
-                // Watch in-game day progression
-                if (TimeManager.Instance != null)
-                {
-                    int elapsed = TimeManager.Instance.ElapsedDays;
-                    if (_lastElapsedDays < 0)
-                    {
-                        _lastElapsedDays = elapsed;
-                    }
-                    else if (elapsed > _lastElapsedDays)
-                    {
-                        int daysPassed = elapsed - _lastElapsedDays;
-                        _lastElapsedDays = elapsed;
-
-                        if (GangManager.GetPlayerGang() != null)
-                        {
-                            for (int i = 0; i < daysPassed; i++)
-                            {
-                                GangManager.AdvanceFullDay(_rng);
-                            }
-
-                            if (elapsed > 0 && elapsed % 7 == 0)
-                            {
-                                float rent = SafehousePatch.ChargeWeeklyRent();
-                                if (rent > 0f)
-                                {
-                                    GangNotifications.Push("Safehouse Rent", "Weekly rent processed: $" + rent.ToString("0"), NotificationKind.Info);
-                                }
-                            }
-
-                            var pg = GangManager.GetPlayerGang();
-                            if (pg != null)
-                            {
-                                WorldNpcDirector.SendDailyRightHandReport(pg);
-                            }
-
-                            MapOverlay.Refresh();
-                        }
-                    }
-                }
-            });
         }
 
         public override void OnGUI()
         {
-            WorldNpcDirector.DrawWorldUI();
-            _board.Draw();
+            if (_shutdownNoticeDismissed) return;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            _shutdownRect = GUI.Window(ShutdownWindowId, _shutdownRect, (GUI.WindowFunction)DrawShutdownNotice, "Schedule I Gang Mod");
         }
 
-        private void OnGameLoaded()
+        private void DrawShutdownNotice(int id)
         {
-            CurrentSaveId = ResolveSaveId();
-            SaveLoadPatch.LoadFor(CurrentSaveId);
-            _lastElapsedDays = TimeManager.Instance != null ? TimeManager.Instance.ElapsedDays : 0;
-            MapOverlay.Refresh();
-
-            if (GangManager.GetPlayerGang() != null)
+            GUILayout.BeginVertical();
+            GUILayout.Space(8);
+            GUILayout.Label("The Schedule I Gang Mod has been shut down.");
+            GUILayout.Label("All mod features are disabled in this version (v" + ModVersion + ").");
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("OK"))
             {
-                GangNotifications.Push("Gang Loaded", GangManager.GetPlayerGang().Name + " ready. Press F8 for Gang Board.", NotificationKind.Info);
+                _shutdownNoticeDismissed = true;
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
             }
-        }
-
-        private void OnGameUnloaded()
-        {
-            SaveLoadPatch.SaveCurrent();
-            CurrentSaveId = null;
-            _lastElapsedDays = -1;
-            PhoneAppInjector.Reset();
-            WorldNpcDirector.Reset();
-            GangNotifications.Clear();
-        }
-
-        public override void OnApplicationQuit()
-        {
-            if (_wasGameLoaded)
-            {
-                SaveLoadPatch.SaveCurrent();
-            }
-        }
-
-        private static string ResolveSaveId()
-        {
-            try
-            {
-                var info = LoadManager.Instance != null ? LoadManager.Instance.ActiveSaveInfo : null;
-                if (info != null)
-                {
-                    string raw = "slot" + info.SaveSlotNumber + "_" + (info.OrganisationName ?? "save");
-                    var sb = new StringBuilder(raw.Length);
-                    foreach (char c in raw)
-                    {
-                        sb.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
-                    }
-                    return sb.ToString();
-                }
-            }
-            catch
-            {
-                // Fall back to default save id
-            }
-            return "default";
+            GUILayout.EndVertical();
         }
     }
 }

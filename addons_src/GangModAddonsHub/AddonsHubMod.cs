@@ -73,14 +73,7 @@ namespace GangModAddonsHub
 
         public override void OnInitializeMelon()
         {
-            if (!System.IO.File.Exists(GangKeybinds.ConfigPath))
-                GangKeybinds.Save();
-            else
-                GangKeybinds.Load();
-
-            PhoneAppInjector.OnOpenAddonsHub = () => ToggleHub(true);
-            HarmonyInstance.PatchAll(typeof(AddonsHubMod).Assembly);
-            MelonLogger.Msg("GangMod Addons Hub loaded! Press F5 / Insert or open 'Mod Hub' on your Phone.");
+            MelonLogger.Warning("GangMod Addons Hub has been shut down.");
         }
 
         private void ToggleHub(bool? forceOpen = null)
@@ -101,83 +94,10 @@ namespace GangModAddonsHub
 
         public override void OnUpdate()
         {
-            SafeRunner.Run("AddonsHub.OnUpdate", () =>
-            {
-                if (_listeningSlot >= 0)
-                {
-                    foreach (KeyCode k in RebindCandidates)
-                    {
-                        if (Input.GetKeyDown(k))
-                        {
-                            AssignKey(_listeningSlot, k);
-                            _listeningSlot = -1;
-                            GangKeybinds.Save();
-                            GangNotifications.Push("Keybind Saved", "Updated keybind to " + k + ".", NotificationKind.Good);
-                            return;
-                        }
-                    }
-                    return;
-                }
-
-                if (Input.GetKeyDown(GangKeybinds.ModMenu) || Input.GetKeyDown(KeyCode.Insert))
-                {
-                    ToggleHub();
-                }
-
-                if (Input.GetKeyDown(GangKeybinds.LayLow))
-                {
-                    TriggerLayLow();
-                }
-
-                bool loaded = false;
-                try { loaded = LoadManager.Instance != null && LoadManager.Instance.IsGameLoaded; }
-                catch { loaded = false; }
-                if (!loaded) return;
-
-                if (_godMode && Player.Local != null && Player.Local.Health != null)
-                {
-                    if (Player.Local.Health.CurrentHealth < 100f)
-                        Player.Local.Health.SetHealth(100f);
-                }
-
-                if (_neverWanted && Player.Local != null && Player.Local.CrimeData != null)
-                {
-                    Player.Local.CrimeData.SetPursuitLevel(PlayerCrimeData.EPursuitLevel.None);
-                }
-
-                if (_freezeTime && TimeManager.Instance != null)
-                {
-                    TimeManager.Instance.SetTimeSpeedMultiplier(0f);
-                }
-
-                if (_wavesRemaining > 0 && Time.realtimeSinceStartup >= _nextWaveTime)
-                {
-                    _wavesRemaining--;
-                    _nextWaveTime = Time.realtimeSinceStartup + 20f;
-                    GameBridge.TryTriggerLiveAmbushOrFight();
-
-                    var player = GangManager.GetPlayerGang();
-                    if (player != null)
-                    {
-                        GangManager.AddHeat(player, 10f);
-                        GangNotifications.Push("War Wave!", "Wave triggered (" + _wavesRemaining + " remaining).", NotificationKind.Warn);
-                    }
-                }
-            });
         }
 
         public override void OnGUI()
         {
-            if (!_open) return;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            SafeRunner.Run("AddonsHub.OnGUI", () =>
-            {
-                Color prev = GUI.backgroundColor;
-                GUI.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 0.96f);
-                _rect = GUI.Window(WindowId, _rect, (GUI.WindowFunction)DrawMenu, "GANGMOD ADDONS HUB (" + GangKeybinds.ModMenu + " / Phone)");
-                GUI.backgroundColor = prev;
-            });
         }
 
         private void DrawMenu(int id)

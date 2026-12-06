@@ -1,6 +1,6 @@
 {
-  "version": "0.2.2",
-  "changelog": "v0.2.2: Fixed gang progress resetting on save/load (JsonSerializer IncludeFields + auto-save + UserData/GangMod_Saves), fixed IL2CPP gang name typing crash, fixed AutoUpdater main-thread notifications, duplicate phone app icons, destroyed scene object refs, and cursor lock in mod windows.",
+  "version": "0.2.3",
+  "changelog": "v0.2.3: Schedule I Gang Mod has been shut down. All mod features are disabled.",
   "downloadUrl": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest/download/GangMod.dll",
   "installerUrl": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest/download/ScheduleI-GangMod-Installer.exe",
   "releasePage": "https://github.com/Jordan123456789097654/ScheduleI-GangMod/releases/latest"
