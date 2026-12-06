@@ -209,29 +209,27 @@ namespace GangMod.UI
 
         private void DrawCreateGangView()
         {
-            if (_editingName)
+            if (_editingName && Event.current != null && Event.current.type == EventType.KeyDown)
             {
                 try
                 {
-                    string typed = Input.inputString;
-                    if (!string.IsNullOrEmpty(typed))
+                    KeyCode kc = Event.current.keyCode;
+                    char c = Event.current.character;
+                    if (kc == KeyCode.Backspace || c == '\b')
                     {
-                        foreach (char c in typed)
-                        {
-                            if (c == '\b')
-                            {
-                                if (!string.IsNullOrEmpty(_form.Name))
-                                    _form.Name = _form.Name.Substring(0, _form.Name.Length - 1);
-                            }
-                            else if (c == '\n' || c == '\r')
-                            {
-                                _editingName = false;
-                            }
-                            else if (!char.IsControl(c) && (_form.Name == null || _form.Name.Length < 24))
-                            {
-                                _form.Name = (_form.Name ?? "") + c;
-                            }
-                        }
+                        if (!string.IsNullOrEmpty(_form.Name))
+                            _form.Name = _form.Name.Substring(0, _form.Name.Length - 1);
+                        Event.current.Use();
+                    }
+                    else if (kc == KeyCode.Return || kc == KeyCode.KeypadEnter || c == '\n' || c == '\r')
+                    {
+                        _editingName = false;
+                        Event.current.Use();
+                    }
+                    else if (c != '\0' && !char.IsControl(c) && (_form.Name == null || _form.Name.Length < 24))
+                    {
+                        _form.Name = (_form.Name ?? "") + c;
+                        Event.current.Use();
                     }
                 }
                 catch

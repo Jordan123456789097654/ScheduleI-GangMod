@@ -26,6 +26,7 @@ namespace GangMod
 
         private bool _wasGameLoaded;
         private int _lastElapsedDays = -1;
+        private float _nextAutoSaveTime;
 
         public static string CurrentSaveId { get; private set; }
 
@@ -123,6 +124,13 @@ namespace GangMod
                 float cashNow = MoneyManager.Instance != null ? MoneyManager.Instance.cashBalance : 0f;
                 WorldNpcDirector.Tick(cashNow);
 
+                // Periodic auto-save every 30s so gang progress is never lost on crash or quit
+                if (Time.unscaledTime >= _nextAutoSaveTime)
+                {
+                    _nextAutoSaveTime = Time.unscaledTime + 30f;
+                    SaveLoadPatch.SaveCurrent();
+                }
+
                 // Watch in-game day progression
                 if (TimeManager.Instance != null)
                 {
@@ -186,11 +194,20 @@ namespace GangMod
 
         private void OnGameUnloaded()
         {
+            SaveLoadPatch.SaveCurrent();
             CurrentSaveId = null;
             _lastElapsedDays = -1;
             PhoneAppInjector.Reset();
             WorldNpcDirector.Reset();
             GangNotifications.Clear();
+        }
+
+        public override void OnApplicationQuit()
+        {
+            if (_wasGameLoaded)
+            {
+                SaveLoadPatch.SaveCurrent();
+            }
         }
 
         private static string ResolveSaveId()
