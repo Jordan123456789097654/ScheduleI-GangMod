@@ -463,6 +463,9 @@ namespace GangMod.UI
             }
         }
 
+        private int _darkChirpFilter;
+        private static readonly string[] DarkChirpFilters = { "All", "Hiring", "Rival", "Intel" };
+
         private void DrawDarkChirpTab()
         {
             GangState player = GangManager.GetPlayerGang();
@@ -470,37 +473,53 @@ namespace GangMod.UI
 
             GUILayout.Label("<b>DarkChirp — Black-Market Social Feed</b>", RichLabel());
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Post: Hiring Dealers"))
-                DarkChirpFeed.PostHiringAd(player, "Dealer");
-            if (GUILayout.Button("Post: Hiring Enforcers"))
-                DarkChirpFeed.PostHiringAd(player, "Enforcer");
-            if (GUILayout.Button("Post: Flex Turf"))
-                DarkChirpFeed.PostTurfFlex(player);
+            if (GUILayout.Button("Hire Dealers")) DarkChirpFeed.PostHiringAd(player, "Dealer");
+            if (GUILayout.Button("Hire Enforcers")) DarkChirpFeed.PostHiringAd(player, "Enforcer");
+            if (GUILayout.Button("Hire Lookouts")) DarkChirpFeed.PostHiringAd(player, "Lookout");
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Flex Turf")) DarkChirpFeed.PostTurfFlex(player);
+            if (GUILayout.Button("Call Out Rivals")) DarkChirpFeed.PostRivalCallout(player);
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(8);
+            GUILayout.Space(4);
+            _darkChirpFilter = GUILayout.Toolbar(_darkChirpFilter, DarkChirpFilters);
+            GUILayout.Space(6);
+
+            string filterCat = DarkChirpFilters[_darkChirpFilter];
             var posts = DarkChirpFeed.Posts;
-            for (int i = 0; i < posts.Count && i < 15; i++)
+            int shown = 0;
+            for (int i = 0; i < posts.Count && shown < 20; i++)
             {
                 var p = posts[i];
+                if (filterCat != "All" && p.Category != filterCat) continue;
+                shown++;
+
                 GUILayout.BeginVertical();
-                GUILayout.Label("<b>" + p.Handle + "</b> <color=#aaaaaa>(" + p.TimeLabel + ")</color>", RichLabel());
+                GUILayout.Label("<b>" + p.Handle + "</b> <color=#aaaaaa>[" + p.Category + " • " + p.TimeLabel + "]</color>", RichLabel());
                 GUILayout.Label("  " + p.Text);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button((p.LikedByMe ? "Liked (" : "Like (") + p.Likes + ")", GUILayout.Width(80)))
+                {
+                    p.LikedByMe = !p.LikedByMe;
+                    p.Likes += p.LikedByMe ? 1 : -1;
+                }
                 if (p.IsApplicant && !p.Handled)
                 {
-                    if (GUILayout.Button("Meet " + p.ApplicantName + " (" + p.ApplicantRole + ")", GUILayout.Width(190)))
+                    if (GUILayout.Button("Set Nav to " + p.ApplicantName + " (" + p.ApplicantRole + ")", GUILayout.Width(250)))
                     {
                         if (WorldNpcDirector.ScheduleDarkChirpApplicantMeet(p))
                         {
                             _windowVisible = false;
-                            GangNotifications.Push("DarkChirp Meet Set", "Go meet " + p.ApplicantName + " nearby.", NotificationKind.Info);
+                            GangNotifications.Push("Nav Set!", "Follow the compass arrow & green beam to meet " + p.ApplicantName + ".", NotificationKind.Info);
                         }
                         else
                         {
-                            GangNotifications.Push("Unavailable", "No NPC available nearby right now.", NotificationKind.Warn);
+                            GangNotifications.Push("Unavailable", "No NPC available right now.", NotificationKind.Warn);
                         }
                     }
                 }
+                GUILayout.EndHorizontal();
                 GUILayout.Space(4);
                 GUILayout.EndVertical();
             }
@@ -823,22 +842,21 @@ namespace GangMod.UI
                             RichLabel());
                         break;
                     case 2:
-                        GUILayout.Label("<b>3. Recruiting Real Street NPCs</b>", RichLabel());
+                        GUILayout.Label("<b>3. DarkChirp, Recruiting & Bodyguards</b>", RichLabel());
                         GUILayout.Space(6);
                         GUILayout.Label(
-                            "• Walk up to street NPCs and press <b>[E]</b> to recruit them ($100 signing cut, $25/day payroll):\n" +
-                            "  - <b>Dealers</b>: Automatically sell product stored in your Safehouse.\n" +
-                            "  - <b>Enforcers</b>: Boost turf war power & intimidate rivals.\n" +
-                            "  - <b>Lookouts</b>: Lower Police/DEA Heat buildup.",
+                            "• Use the <b>DarkChirp</b> tab to post hiring ads, flex turf, or call out rivals. Click <b>Set Nav</b> on an applicant anywhere on the map (watch out for undercover DEA!).\n" +
+                            "• Follow the <b>top compass arrow + green beacon beam</b> to any meet-up.\n" +
+                            "• Press <b>[E]</b> on recruited crew NPCs to toggle <b>Bodyguard Follow Mode</b>.",
                             RichLabel());
                         break;
                     case 3:
-                        GUILayout.Label("<b>4. Turf Wars, Sit-Downs & DEA Heat</b>", RichLabel());
+                        GUILayout.Label("<b>4. Ranks, Turf Wars, Sit-Downs & DEA Heat</b>", RichLabel());
                         GUILayout.Space(6);
                         GUILayout.Label(
-                            "• In <b>Territory</b>, attack a spot to start a live <b>30-second block capture</b> while fighting off rival goons.\n\n" +
-                            "• Use <b>Diplomacy</b> to meet Rival Bosses face-to-face for a Truce or Alliance.\n\n" +
-                            "• If Heat gets high, meet a <b>Crooked Officer</b> to bribe them (watch out for DEA stings and informants!).",
+                            "• Grow from <b>Street Crew → Syndicate → Cartel → Kingpins</b> for higher member caps, lower laundering fees, and cheaper bribes.\n" +
+                            "• Attack spots for a <b>30s live block capture</b> (claiming a full district triggers a Rival Boss showdown!).\n" +
+                            "• Meet <b>Rival Bosses</b> for Sit-Downs or <b>Crooked Officers</b> to lower Heat (watch for DEA stings & informants).",
                             RichLabel());
                         break;
                 }

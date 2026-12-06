@@ -18,7 +18,7 @@ namespace GangModInstaller
 {
     internal static class Program
     {
-        public const string BundledVersion = "0.3.0";
+        public const string BundledVersion = "0.2.1";
         public const string VersionJsonUrl =
             "https://raw.githubusercontent.com/Jordan123456789097654/ScheduleI-GangMod/main/version.json";
         public const string AddonsJsonUrl =

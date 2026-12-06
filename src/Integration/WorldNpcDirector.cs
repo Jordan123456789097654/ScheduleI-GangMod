@@ -512,6 +512,73 @@ namespace GangMod.Integration
             }
         }
 
+        private static GameObject _waypointBeam;
+
+        private static void UpdateWaypointBeacon(Vector3? targetPos)
+        {
+            try
+            {
+                if (!targetPos.HasValue)
+                {
+                    if (_waypointBeam != null) _waypointBeam.SetActive(false);
+                    return;
+                }
+
+                if (_waypointBeam == null)
+                {
+                    _waypointBeam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    _waypointBeam.name = "GangMod_WaypointBeam";
+                    foreach (var comp in _waypointBeam.GetComponents<Component>())
+                    {
+                        if (comp != null && comp.GetIl2CppType().Name.Contains("Collider"))
+                            UnityEngine.Object.Destroy(comp);
+                    }
+                    var rend = _waypointBeam.GetComponent<Renderer>();
+                    if (rend != null && rend.material != null)
+                        rend.material.color = new Color(0.2f, 0.95f, 0.45f, 0.45f);
+                }
+
+                _waypointBeam.SetActive(true);
+                _waypointBeam.transform.position = targetPos.Value + new Vector3(0f, 18f, 0f);
+                _waypointBeam.transform.localScale = new Vector3(0.35f, 18f, 0.35f);
+            }
+            catch { }
+        }
+
+        private static string FormatNavHeader(Vector3 fromPos, Vector3 toPos, string label)
+        {
+            Vector3 flat = toPos - fromPos;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+
+            // Compass direction (N/NE/E/SE/S/SW/W/NW)
+            float angle = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+            if (angle < 0f) angle += 360f;
+            string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+            string compass = dirs[(int)((angle + 22.5f) / 45f) % 8];
+
+            // Relative turn arrow from player/camera forward
+            string arrow = "↑";
+            try
+            {
+                Transform cam = Camera.main != null ? Camera.main.transform : Player.Local.transform;
+                Vector3 fwd = cam.forward;
+                fwd.y = 0f;
+                float rel = Vector3.SignedAngle(fwd.normalized, flat.normalized, Vector3.up);
+                if (rel >= -22.5f && rel <= 22.5f) arrow = "↑";
+                else if (rel > 22.5f && rel <= 67.5f) arrow = "↗";
+                else if (rel > 67.5f && rel <= 112.5f) arrow = "→";
+                else if (rel > 112.5f && rel <= 157.5f) arrow = "↘";
+                else if (rel < -22.5f && rel >= -67.5f) arrow = "↖";
+                else if (rel < -67.5f && rel >= -112.5f) arrow = "←";
+                else if (rel < -112.5f && rel >= -157.5f) arrow = "↙";
+                else arrow = "↓";
+            }
+            catch { }
+
+            return arrow + " " + compass + " (" + dist.ToString("0") + "m) — " + label;
+        }
+
         public static void DrawWorldUI()
         {
             SafeRunner.Run("WorldNpcDirector.DrawWorldUI", () =>
@@ -526,41 +593,45 @@ namespace GangMod.Integration
                         "Holding Block: " + pct.ToString("0") + "% (" + (CaptureDurationSeconds - _captureElapsed).ToString("0") + "s left)");
                 }
 
+                Vector3? navTarget = null;
+                string navLabel = null;
+
                 if (_applicantNpc != null && _applicantPost != null)
                 {
-                    float dist = Vector3.Distance(pPos, _applicantNpc.transform.position);
-                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
-                        "Meet DarkChirp Applicant " + _applicantPost.ApplicantName + " (" + dist.ToString("0") + "m)");
+                    navTarget = _applicantNpc.transform.position;
+                    navLabel = "Meet " + _applicantPost.ApplicantName + " (DarkChirp)";
                 }
                 else if (_snitchNpc != null && _snitchMember != null)
                 {
-                    float dist = Vector3.Distance(pPos, _snitchNpc.transform.position);
-                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
-                        "Track Down Informant " + _snitchMember.Name + " (" + dist.ToString("0") + "m)");
+                    navTarget = _snitchNpc.transform.position;
+                    navLabel = "Track Informant " + _snitchMember.Name;
                 }
                 else if (_bribeCopNpc != null)
                 {
-                    float dist = Vector3.Distance(pPos, _bribeCopNpc.transform.position);
-                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
-                        "Meet Crooked Officer (" + dist.ToString("0") + "m away)");
+                    navTarget = _bribeCopNpc.transform.position;
+                    navLabel = "Meet Crooked Officer";
                 }
                 else if (_sitDownBossNpc != null && !string.IsNullOrEmpty(_sitDownRivalId))
                 {
-                    float dist = Vector3.Distance(pPos, _sitDownBossNpc.transform.position);
-                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
-                        "Sit-Down with " + _sitDownRivalName + " Boss (" + dist.ToString("0") + "m)");
+                    navTarget = _sitDownBossNpc.transform.position;
+                    navLabel = "Sit-Down with " + _sitDownRivalName + " Boss";
                 }
                 else if (_activeContactNpc != null && _activeContactKind != NpcInteractionKind.None)
                 {
-                    float dist = Vector3.Distance(pPos, _activeContactNpc.transform.position);
-                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
-                        "Meet " + _activeContactName + " (" + dist.ToString("0") + "m away)");
+                    navTarget = _activeContactNpc.transform.position;
+                    navLabel = "Meet " + _activeContactName;
                 }
                 else if (!GangManager.IsUnlocked() && !GangManager.Data.FriendOfferDeclined && _friendTextSent && _friendNpc != null)
                 {
-                    float dist = Vector3.Distance(pPos, _friendNpc.transform.position);
-                    GUI.Box(new Rect(Screen.width / 2f - 185f, 16f, 370f, 32f),
-                        "Meet " + _friendName + " at the hangout (" + dist.ToString("0") + "m away)");
+                    navTarget = _friendNpc.transform.position;
+                    navLabel = "Meet " + _friendName + " at Hangout";
+                }
+
+                UpdateWaypointBeacon(navTarget);
+                if (navTarget.HasValue)
+                {
+                    GUI.Box(new Rect(Screen.width / 2f - 220f, 16f, 440f, 34f),
+                        FormatNavHeader(pPos, navTarget.Value, navLabel));
                 }
 
                 if (!DialogueOpen && !string.IsNullOrEmpty(NearbyPromptText))
@@ -958,19 +1029,23 @@ namespace GangMod.Integration
         public static bool ScheduleDarkChirpApplicantMeet(DarkChirpPost post)
         {
             if (Player.Local == null || post == null) return false;
-            Vector3 pPos = Player.Local.transform.position;
-            NPC npc = FindNearestAvailableNpc(pPos, 18f, 95f);
-            if (npc == null) return false;
+            var reg = NPCManager.NPCRegistry;
+            if (reg == null || reg.Count == 0) return false;
 
+            // Pick a random active NPC anywhere on the map (can be far away!)
+            var candidates = new List<NPC>();
+            for (int i = 0; i < reg.Count; i++)
+            {
+                var n = reg[i];
+                if (n != null && n != _friendNpc && n.gameObject.activeInHierarchy)
+                    candidates.Add(n);
+            }
+            if (candidates.Count == 0) return false;
+
+            NPC npc = candidates[_rng.Next(candidates.Count)];
             _applicantNpc = npc;
             _applicantPost = post;
-            Vector3 meetPos = pPos + Player.Local.transform.forward * 20f - Player.Local.transform.right * 6f;
-            if (npc.Movement != null)
-            {
-                npc.Movement.Warp(meetPos);
-                npc.Movement.FacePoint(pPos, 0.5f);
-            }
-            npc.ShowWorldSpaceDialogue("Yo, I replied on DarkChirp!", 10f);
+            npc.ShowWorldSpaceDialogue("Yo, I replied on DarkChirp! Follow your nav.", 10f);
             return true;
         }
 
