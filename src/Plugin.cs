@@ -43,9 +43,24 @@ namespace GangMod
                 CrashDump.StateSnapshot = () =>
                 {
                     var player = GangManager.GetPlayerGang();
-                    return player == null
-                        ? "No player gang yet."
-                        : "Player gang: " + player.Name + ", members " + player.Members + ", cash " + player.Cash;
+                    var data = GangManager.Data;
+                    string baseInfo = "SaveId=" + (CurrentSaveId ?? "(none)") +
+                                      " | Unlocked=" + GangManager.IsUnlocked() +
+                                      " | Districts=" + (data != null ? data.Districts.Count : 0) +
+                                      " | Spots=" + (data != null ? data.Spots.Count : 0) +
+                                      " | Truces=" + (data != null ? data.ActiveTruces.Count : 0);
+                    if (player == null)
+                        return baseInfo + "\nPlayer Gang: (none)";
+
+                    return baseInfo +
+                           "\nPlayer Gang: " + player.Name + " (" + player.ColorHex + ")" +
+                           "\nMembers: " + player.Members + " (Dealers=" + player.Dealers +
+                           ", Enforcers=" + player.Enforcers + ", Lookouts=" + player.Lookouts + ")" +
+                           "\nCash: $" + player.Cash.ToString("0.00") +
+                           " | Heat: " + player.Heat.ToString("0") + "/100" +
+                           " | Rep: " + player.Reputation.ToString("0.0") +
+                           " | Safehouse: " + (player.SafehouseId ?? "(none)") +
+                           " | Owned Spots: " + player.SpotIds.Count;
                 };
 
                 HarmonyInstance.PatchAll(typeof(Plugin).Assembly);

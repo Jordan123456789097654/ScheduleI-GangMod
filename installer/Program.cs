@@ -93,7 +93,9 @@ namespace GangModInstaller
     {
         public string Name;
         public string DownloadUrl;
-        public override string ToString() => Name;
+        public long SizeBytes;
+        public override string ToString() =>
+            SizeBytes > 0 ? Name + " (" + Math.Max(1, SizeBytes / 1024) + " KB)" : Name;
     }
 
     internal sealed class WizardForm : Form
@@ -105,6 +107,8 @@ namespace GangModInstaller
         private int _step;
         private bool _uninstallMode;
         private readonly Panel _headerPanel;
+        private readonly Panel _sidebarPanel;
+        private readonly Label[] _stepLabels = new Label[6];
         private readonly Label _titleLabel;
         private readonly Label _subtitleLabel;
         private readonly Panel _contentPanel;
@@ -127,6 +131,7 @@ namespace GangModInstaller
         private CheckBox _chkMelonLoader;
         private CheckBox _chkGangMod;
         private CheckBox _chkDesktopShortcut;
+        private CheckBox _chkBackupSaves;
         private CheckedListBox _addonsList;
         private Label _addonsStatus;
         private Button _btnInstallDotNet6;
@@ -144,7 +149,7 @@ namespace GangModInstaller
         public WizardForm()
         {
             Text = "Schedule I Gang Mod Setup";
-            Size = new Size(600, 470);
+            Size = new Size(740, 480);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -160,7 +165,7 @@ namespace GangModInstaller
             {
                 Left = 20,
                 Top = 12,
-                Width = 540,
+                Width = 680,
                 Height = 26,
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold)
@@ -169,12 +174,42 @@ namespace GangModInstaller
             {
                 Left = 20,
                 Top = 38,
-                Width = 540,
+                Width = 680,
                 Height = 20,
                 ForeColor = Color.FromArgb(190, 205, 220)
             };
             _headerPanel.Controls.Add(_titleLabel);
             _headerPanel.Controls.Add(_subtitleLabel);
+
+            _sidebarPanel = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 165,
+                BackColor = Color.FromArgb(32, 44, 62),
+                Padding = new Padding(12, 18, 8, 12)
+            };
+            string[] stepNames =
+            {
+                "1. Welcome",
+                "2. Terms & Credits",
+                "3. Game Folder",
+                "4. Options & Addons",
+                "5. Installing",
+                "6. Finish"
+            };
+            for (int i = 0; i < stepNames.Length; i++)
+            {
+                _stepLabels[i] = new Label
+                {
+                    Left = 14,
+                    Top = 22 + i * 32,
+                    Width = 142,
+                    Height = 24,
+                    Text = stepNames[i],
+                    ForeColor = Color.FromArgb(165, 180, 200)
+                };
+                _sidebarPanel.Controls.Add(_stepLabels[i]);
+            }
 
             var footerPanel = new Panel
             {
@@ -188,9 +223,9 @@ namespace GangModInstaller
                 Height = 1,
                 BackColor = SystemColors.ControlDark
             };
-            _backBtn = new Button { Text = "< Back", Width = 88, Height = 28, Left = 296, Top = 12 };
-            _nextBtn = new Button { Text = "Next >", Width = 88, Height = 28, Left = 392, Top = 12 };
-            _cancelBtn = new Button { Text = "Cancel", Width = 88, Height = 28, Left = 488, Top = 12 };
+            _backBtn = new Button { Text = "< Back", Width = 88, Height = 28, Left = 436, Top = 12 };
+            _nextBtn = new Button { Text = "Next >", Width = 88, Height = 28, Left = 532, Top = 12 };
+            _cancelBtn = new Button { Text = "Cancel", Width = 88, Height = 28, Left = 628, Top = 12 };
 
             _backBtn.Click += (_, _) =>
             {
@@ -208,10 +243,11 @@ namespace GangModInstaller
             _contentPanel = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(20)
+                Padding = new Padding(16)
             };
 
             Controls.Add(_contentPanel);
+            Controls.Add(_sidebarPanel);
             Controls.Add(footerPanel);
             Controls.Add(_headerPanel);
 
@@ -221,6 +257,12 @@ namespace GangModInstaller
         private void ShowStep(int step)
         {
             _step = step;
+            for (int i = 0; i < _stepLabels.Length; i++)
+            {
+                bool active = i == step;
+                _stepLabels[i].ForeColor = active ? Color.FromArgb(110, 230, 140) : (i < step ? Color.White : Color.FromArgb(150, 165, 185));
+                _stepLabels[i].Font = new Font("Segoe UI", 9.5f, active ? FontStyle.Bold : FontStyle.Regular);
+            }
             _contentPanel.Controls.Clear();
 
             switch (step)
@@ -485,6 +527,16 @@ namespace GangModInstaller
                 Text = "Create Desktop shortcut (auto-updates & launches)"
             };
 
+            _chkBackupSaves = new CheckBox
+            {
+                Left = 22,
+                Top = 88,
+                Width = 360,
+                Height = 22,
+                Checked = true,
+                Text = "Back up GangMod_Saves before updating"
+            };
+
             bool hasNet6 = HasDotNet6Runtime();
             _btnInstallDotNet6 = new Button
             {
@@ -500,7 +552,7 @@ namespace GangModInstaller
             var addonsLbl = new Label
             {
                 Left = 22,
-                Top = 94,
+                Top = 118,
                 Width = 380,
                 Height = 20,
                 Text = "Community Addons (from GitHub Addons/ folder):"
@@ -508,8 +560,8 @@ namespace GangModInstaller
 
             var refreshBtn = new Button
             {
-                Left = 470,
-                Top = 90,
+                Left = 450,
+                Top = 114,
                 Width = 86,
                 Height = 24,
                 Text = "Refresh"
@@ -519,17 +571,17 @@ namespace GangModInstaller
             _addonsList = new CheckedListBox
             {
                 Left = 22,
-                Top = 118,
-                Width = 535,
-                Height = 118,
+                Top = 142,
+                Width = 515,
+                Height = 100,
                 CheckOnClick = true
             };
 
             _addonsStatus = new Label
             {
                 Left = 22,
-                Top = 242,
-                Width = 535,
+                Top = 248,
+                Width = 515,
                 Height = 22,
                 ForeColor = Color.DimGray,
                 Text = "Checking GitHub Addons/..."
@@ -538,6 +590,7 @@ namespace GangModInstaller
             _contentPanel.Controls.Add(_chkMelonLoader);
             _contentPanel.Controls.Add(_chkGangMod);
             _contentPanel.Controls.Add(_chkDesktopShortcut);
+            _contentPanel.Controls.Add(_chkBackupSaves);
             _contentPanel.Controls.Add(_btnInstallDotNet6);
             _contentPanel.Controls.Add(addonsLbl);
             _contentPanel.Controls.Add(refreshBtn);
@@ -571,12 +624,13 @@ namespace GangModInstaller
                     {
                         string name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
                         string url = item.TryGetProperty("download_url", out var d) ? d.GetString() : null;
+                        long size = item.TryGetProperty("size", out var s) && s.TryGetInt64(out long sz) ? sz : 0;
                         if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(url)) continue;
 
                         if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
                             name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                         {
-                            _addonsList.Items.Add(new AddonEntry { Name = name, DownloadUrl = url }, false);
+                            _addonsList.Items.Add(new AddonEntry { Name = name, DownloadUrl = url, SizeBytes = size }, false);
                         }
                     }
                 }
@@ -695,13 +749,28 @@ namespace GangModInstaller
                 {
                     Left = 22,
                     Top = 138,
-                    Width = 535,
+                    Width = 515,
                     Height = 24,
                     Checked = true,
                     Text = "Launch Schedule I (Gang Mod) now"
                 };
                 _contentPanel.Controls.Add(_chkLaunchNow);
             }
+
+            var openFolderBtn = new Button
+            {
+                Left = 22,
+                Top = 178,
+                Width = 180,
+                Height = 28,
+                Text = "Open Schedule I Folder"
+            };
+            openFolderBtn.Click += (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(_installedGameDir) && Directory.Exists(_installedGameDir))
+                    Process.Start(new ProcessStartInfo { FileName = _installedGameDir, UseShellExecute = true });
+            };
+            _contentPanel.Controls.Add(openFolderBtn);
 
             _backBtn.Enabled = false;
             _nextBtn.Enabled = true;
@@ -753,6 +822,19 @@ namespace GangModInstaller
                 string gameDir = _gameDirBox.Text.Trim().Trim('"');
                 _installedGameDir = gameDir;
 
+                if (_chkBackupSaves != null && _chkBackupSaves.Checked)
+                {
+                    string savesDir = Path.Combine(gameDir, "GangMod_Saves");
+                    if (Directory.Exists(savesDir))
+                    {
+                        string backupDir = Path.Combine(gameDir, "GangMod_Saves_Backup_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                        Directory.CreateDirectory(backupDir);
+                        foreach (string f in Directory.GetFiles(savesDir))
+                            File.Copy(f, Path.Combine(backupDir, Path.GetFileName(f)), true);
+                        Log("Backed up GangMod_Saves to " + Path.GetFileName(backupDir));
+                    }
+                }
+
                 Log("Removing GangMod.dll...");
                 string dll = Path.Combine(gameDir, "Mods", "GangMod.dll");
                 if (File.Exists(dll)) File.Delete(dll);
@@ -792,6 +874,19 @@ namespace GangModInstaller
             {
                 string gameDir = _gameDirBox.Text.Trim().Trim('"');
                 _installedGameDir = gameDir;
+
+                if (_chkBackupSaves != null && _chkBackupSaves.Checked)
+                {
+                    string savesDir = Path.Combine(gameDir, "GangMod_Saves");
+                    if (Directory.Exists(savesDir))
+                    {
+                        string backupDir = Path.Combine(gameDir, "GangMod_Saves_Backup_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                        Directory.CreateDirectory(backupDir);
+                        foreach (string f in Directory.GetFiles(savesDir))
+                            File.Copy(f, Path.Combine(backupDir, Path.GetFileName(f)), true);
+                        Log("Backed up GangMod_Saves to " + Path.GetFileName(backupDir));
+                    }
+                }
 
                 if (_chkMelonLoader.Checked)
                 {
