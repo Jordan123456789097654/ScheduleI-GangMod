@@ -3,8 +3,10 @@ using GangMod.Core;
 using Il2CppScheduleOne.Cartel;
 using Il2CppScheduleOne.Map;
 using Il2CppScheduleOne.Money;
+using Il2CppScheduleOne.NPCs;
 using Il2CppScheduleOne.PlayerScripts;
 using Il2CppScheduleOne.UI.Phone.Map;
+using UnityEngine;
 
 namespace GangMod.Integration
 {
@@ -114,6 +116,69 @@ namespace GangMod.Integration
                 // Cartel system not active or unavailable in current scene
             }
             return false;
+        }
+
+        private static NPC _friendNpc;
+
+        public static string TryOfferFriendUnlockInWorld()
+        {
+            try
+            {
+                if (Player.Local == null) return null;
+                Vector3 pPos = Player.Local.transform.position;
+
+                NPC best = null;
+                float bestDist = float.MaxValue;
+                var registry = NPCManager.NPCRegistry;
+                if (registry != null)
+                {
+                    for (int i = 0; i < registry.Count; i++)
+                    {
+                        var npc = registry[i];
+                        if (npc == null || !npc.gameObject.activeInHierarchy) continue;
+                        float d = Vector3.Distance(pPos, npc.transform.position);
+                        if (d < bestDist)
+                        {
+                            bestDist = d;
+                            best = npc;
+                        }
+                    }
+                }
+
+                if (best == null) return null;
+                _friendNpc = best;
+
+                Vector3 approachPos = pPos + Player.Local.transform.forward * 2.5f;
+                if (best.Movement != null)
+                {
+                    if (bestDist > 35f)
+                        best.Movement.Warp(pPos + Player.Local.transform.forward * 6f);
+                    best.Movement.SetDestination(approachPos);
+                    best.Movement.FacePoint(pPos, 0.5f);
+                }
+
+                best.ShowWorldSpaceDialogue(
+                    "Yo! You're stacking cash now. Wanna start a gang? Press [Y]!", 12f);
+
+                return string.IsNullOrEmpty(best.FullName) ? best.FirstName : best.FullName;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public static void ShowFriendAcceptedDialogue()
+        {
+            try
+            {
+                if (_friendNpc != null)
+                {
+                    _friendNpc.ShowWorldSpaceDialogue(
+                        "Bet! Let's take over this city. Press F8 for the Gang Board!", 8f);
+                }
+            }
+            catch { }
         }
     }
 }

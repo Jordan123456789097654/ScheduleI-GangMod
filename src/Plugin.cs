@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using GangMod.Core;
+using GangMod.Integration;
 using GangMod.Patches;
 using GangMod.Systems;
 using GangMod.UI;
@@ -24,6 +25,8 @@ namespace GangMod
         private readonly System.Random _rng = new System.Random();
 
         private bool _wasGameLoaded;
+        private bool _friendOfferActive;
+        private string _friendOfferName;
         private int _lastElapsedDays = -1;
 
         public static string CurrentSaveId { get; private set; }
@@ -115,14 +118,37 @@ namespace GangMod
                 // Check childhood friend unlock threshold against player's cash balance
                 if (!GangManager.IsUnlocked() && MoneyManager.Instance != null)
                 {
-                    float cash = MoneyManager.Instance.cashBalance;
-                    if (FriendUnlockPatch.CanOfferUnlock(cash))
+                    if (!_friendOfferActive)
                     {
-                        FriendUnlockPatch.OnAccept();
-                        GangNotifications.Push(
-                            "Childhood Friend",
-                            "You hit $" + GangManager.Config.UnlockCashThreshold.ToString("0") + "! Gang Board unlocked — press F8 to found your gang.",
-                            NotificationKind.Good);
+                        float cash = MoneyManager.Instance.cashBalance;
+                        if (FriendUnlockPatch.CanOfferUnlock(cash))
+                        {
+                            _friendOfferActive = true;
+                            _friendOfferName = GameBridge.TryOfferFriendUnlockInWorld() ?? "Childhood Friend";
+                            GangNotifications.Push(
+                                _friendOfferName,
+                                "Walked up to you! Press [Y] to accept and start a gang (or [N] to decline).",
+                                NotificationKind.Good);
+                        }
+                    }
+                    else
+                    {
+                        if (Input.GetKeyDown(KeyCode.Y))
+                        {
+                            _friendOfferActive = false;
+                            FriendUnlockPatch.OnAccept();
+                            GameBridge.ShowFriendAcceptedDialogue();
+                            VoicePlayer.PlayCue("friend_accept");
+                            GangNotifications.Push(
+                                "Gang Board Unlocked!",
+                                "Press " + GangKeybinds.GangBoard + " to found your gang.",
+                                NotificationKind.Good);
+                        }
+                        else if (Input.GetKeyDown(KeyCode.N))
+                        {
+                            _friendOfferActive = false;
+                            GangNotifications.Push("Offer Postponed", "Press " + GangKeybinds.GangBoard + " anytime to unlock later.", NotificationKind.Info);
+                        }
                     }
                 }
 
@@ -184,6 +210,8 @@ namespace GangMod
         {
             CurrentSaveId = null;
             _lastElapsedDays = -1;
+            _friendOfferActive = false;
+            _friendOfferName = null;
             GangNotifications.Clear();
         }
 
