@@ -710,6 +710,11 @@ namespace GangMod.UI
             if (current.Rented)
                 GUILayout.Label("Weekly Rent: $" + current.WeeklyRent.ToString("0.00"));
 
+            if (GUILayout.Button("Nav Waypoint to Base: " + (WorldNpcDirector.PinBaseToNav ? "ON" : "OFF")))
+            {
+                WorldNpcDirector.PinBaseToNav = !WorldNpcDirector.PinBaseToNav;
+            }
+
             GUILayout.Space(6);
             GUILayout.BeginHorizontal();
             GUILayout.Label("Transfer amount: <b>$" + _safehouseCashAmount.ToString("0") + "</b>", RichLabel());

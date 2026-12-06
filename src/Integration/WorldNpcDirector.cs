@@ -80,6 +80,7 @@ namespace GangMod.Integration
         private static float _nextConfrontationTime = 90f;
         private static string _confrontRivalId;
         private static string _confrontRivalName;
+        public static bool PinBaseToNav = true;
 
         private static readonly List<(NPC npc, string roleLabel)> _crewNpcs = new List<(NPC, string)>();
         private static float _nextCrewRefreshTime;
@@ -596,7 +597,12 @@ namespace GangMod.Integration
                 Vector3? navTarget = null;
                 string navLabel = null;
 
-                if (_applicantNpc != null && _applicantPost != null)
+                if (_captureSpot != null)
+                {
+                    navTarget = _captureCenter;
+                    navLabel = "Hold Turf Block (" + (CaptureDurationSeconds - _captureElapsed).ToString("0") + "s)";
+                }
+                else if (_applicantNpc != null && _applicantPost != null)
                 {
                     navTarget = _applicantNpc.transform.position;
                     navLabel = "Meet " + _applicantPost.ApplicantName + " (DarkChirp)";
@@ -625,6 +631,12 @@ namespace GangMod.Integration
                 {
                     navTarget = _friendNpc.transform.position;
                     navLabel = "Meet " + _friendName + " at Hangout";
+                }
+                else if (PinBaseToNav && GangManager.GetPlayerGang() != null && GangManager.GetPlayerGang().HasCustomBase)
+                {
+                    var pg = GangManager.GetPlayerGang();
+                    navTarget = new Vector3(pg.BasePosX, pg.BasePosY, pg.BasePosZ);
+                    navLabel = (pg.Emblem ?? "[BASE]") + " " + pg.Name + " Base";
                 }
 
                 UpdateWaypointBeacon(navTarget);
